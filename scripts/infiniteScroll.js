@@ -67,15 +67,15 @@
     // `view` is part of the native settings key, `otherViews` are valid landing screens.
     const MODERN_VIEWS = {
         movies: {
-            view: 'movies', itemTypes: 'Movie', recursive: true,
+            view: 'movies', itemTypes: 'Movie', recursive: true, touchButton: 'play',
             otherViews: ['suggestions', 'favorites', 'collections', 'genres', 'studios', 'playlists']
         },
         tv: {
-            view: 'series', itemTypes: 'Series', recursive: true,
+            view: 'series', itemTypes: 'Series', recursive: true, touchButton: 'menu',
             otherViews: ['suggestions', 'upcoming', 'genres', 'studios', 'episodes', 'collections', 'playlists']
         },
         music: {
-            view: 'albums', itemTypes: 'MusicAlbum', recursive: true,
+            view: 'albums', itemTypes: 'MusicAlbum', recursive: true, touchButton: 'play',
             otherViews: ['suggestions', 'albumartists', 'artists', 'playlists', 'songs', 'genres', 'collections']
         },
         mixed: {
@@ -86,6 +86,36 @@
 
     // Primary is inferred from the native cards because its shape depends on the items.
     const MODERN_IMAGE_FORMATS = { Thumb: 'thumb', Logo: 'logo', Disc: 'disc', Banner: 'banner' };
+
+    // Material UI styles its buttons and icons through generated class names, which must not be
+    // copied, so its default values are repeated here for appended cards. The play button in
+    // the middle gets all it needs from the card styles of jellyfin-web.
+    const MODERN_LIBRARY_CARD_CSS = `
+            :where([data-kefin-library-card]) .cardOverlayButton-br > .MuiIconButton-root {
+                flex: 0 0 auto;
+                margin: 0;
+                padding: 8px;
+                border: 0;
+                border-radius: 50%;
+                font-size: 1.5rem;
+            }
+            :where([data-kefin-library-card]) .cardOverlayButton-br > .MuiIconButton-sizeSmall {
+                padding: 5px;
+                font-size: 1.125rem;
+            }
+            :where([data-kefin-library-card]) .MuiSvgIcon-root.MuiSvgIcon-fontSizeMedium {
+                width: 1em;
+                height: 1em;
+                display: inline-block;
+                flex-shrink: 0;
+                fill: currentcolor;
+                font-size: 1.5rem;
+                user-select: none;
+            }
+            :where([data-kefin-library-card]) .playstatebutton-played > .MuiSvgIcon-root,
+            :where([data-kefin-library-card]) .ratingbutton-withrating > .MuiSvgIcon-root {
+                color: var(--jf-palette-error-main, #f44336);
+            }`;
 
     // Marks everything this script appends, so it can be told apart from native items.
     const APPENDED_ATTR = 'data-kefin-infinite';
@@ -280,6 +310,8 @@
 
         const css = `
             ${pageControlHideCss()}
+
+            ${MODERN_LIBRARY_CARD_CSS}
 
             /* Infinite scroll loading indicator */
             .infinite-scroll-loading {
@@ -1096,6 +1128,19 @@
         }
     }
 
+    // Native tooltips are translated. The other two buttons are translated by the web client.
+    function readNativeButtonTitles(container) {
+        return [
+            ['[data-action="play"], [data-action="resume"]', '[data-action="play"]'],
+            ['[data-action="menu"]', '[data-action="menu"]']
+        ]
+            .map(([ours, native]) => [
+                ours,
+                container.querySelector(`.card:not([data-kefin-card]) ${native}`)?.getAttribute('title')
+            ])
+            .filter(([, title]) => title);
+    }
+
     function appendItems(container, items, modernSettings) {
         const cardBuilder = window.cardBuilder;
         const listHost = listRowHost(container);
@@ -1108,11 +1153,32 @@
             build = (item) => cardBuilder.createListItemCard(item);
         } else {
             const cardFormat = MODERN_IMAGE_FORMATS[modernSettings?.ImageType] || inferCardFormatFromContainer(container);
-            const cardDisplay = inferCardDisplayFromContainer(container);
+            const cardDisplay = modernSettings
+                ? {
+                    showTitle: !!modernSettings.ShowTitle,
+                    showYear: !!modernSettings.ShowYear,
+                    visualCardBox: !!modernSettings.CardLayout
+                }
+                : inferCardDisplayFromContainer(container);
             LOG('Inferred card format from container:', cardFormat, cardDisplay);
-            build = (item) => (cardDisplay
-                ? cardBuilder.buildCard(item, false, cardFormat, null, false, null, cardDisplay)
-                : cardBuilder.buildCard(item, false, cardFormat));
+            if (modernSettings && typeof cardBuilder.buildModernLibraryCard === 'function') {
+                const { touchButton } = MODERN_VIEWS[getCurrentPage()];
+                const titles = readNativeButtonTitles(container);
+                build = (item) => {
+                    // The mixed view only offers playback for videos.
+                    const button = touchButton || (item.MediaType === 'Video' ? 'play' : null);
+                    const card = cardBuilder.buildModernLibraryCard(item, cardFormat, cardDisplay, { touchButton: button });
+                    titles.forEach(([selector, title]) => {
+                        const target = card.querySelector(selector);
+                        if (target) target.title = title;
+                    });
+                    return card;
+                };
+            } else {
+                build = (item) => (cardDisplay
+                    ? cardBuilder.buildCard(item, false, cardFormat, null, false, null, cardDisplay)
+                    : cardBuilder.buildCard(item, false, cardFormat));
+            }
         }
 
         LOG('Appending items:', { itemCount: items.length, indexBase, asList });
