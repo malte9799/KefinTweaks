@@ -801,10 +801,25 @@
         offscreenSections = null;
         if (isTvLayoutChrome()) return;
 
+        // Far rows that still show placeholders. Their height is not final, so they are looked at again once loaded.
+        const loading = new Set();
+        const recheck = (section) => {
+            visibility.unobserve(section);
+            visibility.observe(section);
+        };
+
         const visibility = new IntersectionObserver((entries) => {
+            loading.forEach((section) => {
+                if (section.querySelector('.skeleton-card')) return;
+                loading.delete(section);
+                recheck(section);
+            });
             entries.forEach(({ target, isIntersecting, boundingClientRect }) => {
                 if (isIntersecting) {
+                    loading.delete(target);
                     target.classList.remove('kefin-section-offscreen');
+                } else if (target.querySelector('.skeleton-card')) {
+                    loading.add(target);
                 } else if (
                     boundingClientRect.height > 0
                     && !target.classList.contains('kefin-section-offscreen')
@@ -818,16 +833,33 @@
 
         const children = new MutationObserver((mutations) => {
             mutations.forEach(({ addedNodes, removedNodes }) => {
-                removedNodes.forEach((node) => node.nodeType === 1 && visibility.unobserve(node));
+                removedNodes.forEach((node) => {
+                    if (node.nodeType !== 1) return;
+                    loading.delete(node);
+                    visibility.unobserve(node);
+                });
                 addedNodes.forEach((node) => node.nodeType === 1 && visibility.observe(node));
             });
         });
         Array.from(container.children).forEach((section) => visibility.observe(section));
         children.observe(container, { childList: true });
 
+        // Card sizes depend on the width, so stored heights are stale after rotating a phone
+        let width = container.clientWidth;
+        const resize = new ResizeObserver(() => {
+            if (!container.clientWidth || container.clientWidth === width) return;
+            width = container.clientWidth;
+            container.querySelectorAll(':scope > .kefin-section-offscreen').forEach((section) => {
+                section.classList.remove('kefin-section-offscreen');
+                recheck(section);
+            });
+        });
+        resize.observe(container);
+
         offscreenSections = {
             container,
             disconnect() {
+                resize.disconnect();
                 children.disconnect();
                 visibility.disconnect();
             }
