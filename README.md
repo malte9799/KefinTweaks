@@ -118,7 +118,7 @@ document.head.appendChild(script);
 If you are hosting the script yourself, replace the `https://cdn.jsdelivr.net/gh/malte9799/KefinTweaks@main/` with your hosted location + `/KefinTweaks/`. You should be able to include the scripts in your jellyfin-web folder and access it from `/web/KefinTweaks` if you like.
 
 3. **Navigate to the Plugins page and click on KefinTweaks**
-4. **Choose your preferred plugin version, or specify a custom source if you are self hosting the scripts**
+4. **Choose the version `Development`, or specify a custom source if you are self hosting the scripts** (this fork has no release of its own yet, so `Latest` still delivers the unpatched v0.5.3)
 5. **Press Install! KefinTweaks will automatically load without refreshing the page**
 
 | KefinTweaks in 60 seconds |
