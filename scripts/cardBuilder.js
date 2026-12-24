@@ -10356,13 +10356,60 @@
         }
     }
 
+    /** Bring a cached card's watched check, unwatched count and watched button in line with fresh UserData. */
+    function patchCardPlayedState(card, item) {
+        const userData = item?.UserData;
+        if (!userData) return;
+        const played = userData.Played === true;
+
+        const indicators = card.querySelector('.cardIndicators');
+        if (indicators) {
+            const playedIndicator = indicators.querySelector('.playedIndicator');
+            if (played && !playedIndicator) {
+                const indicator = document.createElement('div');
+                indicator.className = 'playedIndicator indicator';
+                const icon = document.createElement('span');
+                icon.className = 'material-icons indicatorIcon check';
+                icon.setAttribute('aria-hidden', 'true');
+                indicator.appendChild(icon);
+                indicators.appendChild(indicator);
+            } else if (!played && playedIndicator) {
+                playedIndicator.remove();
+            }
+
+            const unplayed = userData.UnplayedItemCount > 0 ? String(userData.UnplayedItemCount) : '';
+            const countIndicator = indicators.querySelector('.countIndicator.indicator');
+            if (!unplayed) {
+                countIndicator?.remove();
+            } else if (countIndicator) {
+                if (countIndicator.textContent !== unplayed) countIndicator.textContent = unplayed;
+            } else {
+                const indicator = document.createElement('div');
+                indicator.className = 'countIndicator indicator';
+                indicator.textContent = unplayed;
+                indicators.insertBefore(indicator, indicators.firstChild);
+            }
+        }
+
+        const button = card.querySelector('[is="emby-playstatebutton"]');
+        if (button && button.getAttribute('data-played') !== String(played)) {
+            button.setAttribute('data-played', String(played));
+            const icon = button.querySelector('.material-icons');
+            icon?.classList.toggle('playstatebutton-icon-played', played);
+            icon?.classList.toggle('playstatebutton-icon-unplayed', !played);
+        }
+    }
+
     function patchCardsUserData(sectionElement, items) {
         items.forEach((item) => {
             if (!item?.Id) return;
             updateCardResumeAttributes(item.Id, item.UserData || {});
             const escapedId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(item.Id) : String(item.Id).replace(/["\\]/g, '\\$&');
             const card = sectionElement.querySelector(`.itemsContainer > .card[data-id="${escapedId}"]`);
-            if (card) patchCardProgressBar(card, item);
+            if (card) {
+                patchCardProgressBar(card, item);
+                patchCardPlayedState(card, item);
+            }
         });
     }
 
