@@ -2993,6 +2993,12 @@
                         getSections: () => activeUserHomeEditorSections
                     });
                 });
+                // Going back restores this page as it was, and jellyfin-web refills its selects from its
+                // own older copy. Saving that would bring back sections hidden since.
+                form.closest('.libraryPage')?.addEventListener('viewshow', (e) => {
+                    const editor = form.querySelector('#kefin-user-home-sections-editor');
+                    if (e.detail?.isRestored && editor) renderUserHomeSectionsEditor(editor);
+                });
             }
 
             if (form.querySelector('#kefin-user-home-sections-editor')) {

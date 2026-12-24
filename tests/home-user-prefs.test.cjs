@@ -40,7 +40,8 @@ function setup(customPrefs = {}, { users = ['u1'], currentUser = 'u1', extraView
     const server = Object.fromEntries(users.map((id) => [id, { Id: 'usersettings', CustomPrefs: copy(customPrefs) }]));
     const env = { server, posts: [], failSaves: 0 };
     const selects = NATIVE_DEFAULTS.map((_, i) => nativeSelect(i));
-    const form = el();
+    const page = el();
+    const form = { ...el(), closest: () => page };
     const pages = [];
     const g = {
         URL, URLSearchParams, JSON, Math, Date, Promise, clearInterval, setInterval, clearTimeout, setTimeout,
@@ -110,8 +111,16 @@ function setup(customPrefs = {}, { users = ['u1'], currentUser = 'u1', extraView
     };
 
     const catalog = () => g.KefinHomeScreen.getConfig().HOME_SECTION_GROUPS.flatMap((group) => group.sections);
+    form.querySelector = (sel) => (sel === '#kefin-user-home-sections-editor' && env.sections ? container : null);
     return Object.assign(env, {
         g, api, selects,
+        // Browser back: the cached page is shown again and the selects are refilled from an older copy
+        async goBackTo(types) {
+            selects.forEach((select, i) => { select.value = types[i] || 'none'; });
+            env.sections = [];
+            page.handlers.viewshow?.({ detail: { isRestored: true } });
+            for (let i = 0; i < 100 && !env.sections.length; i++) await tick(2);
+        },
         async openEditor() {
             await pages[0](null, null, '');
             await api.renderUserHomeSectionsEditor(container);
@@ -290,6 +299,18 @@ test('a pick in the native form is honoured, on a translated UI nothing else cha
     env.selects[2].value = 'nextup';
     await env.nativeSave();
     assert.equal(await env.visit('nextUp'), true);
+    assert.equal(await env.visit(), false);
+});
+
+test('native Save on a page restored by going back does not bring back a hidden section', async () => {
+    const env = setup();
+    env.admin('my-media', { enabled: true, order: 1 });
+    await env.openEditor();
+    env.rows = env.rows.filter((id) => id !== 'my-media');
+    await env.editor.onToggleChange('my-media', false);
+    assert.equal(await env.visit(), false);
+    await env.goBackTo(['smalllibrarytiles']);
+    await env.nativeSave();
     assert.equal(await env.visit(), false);
 });
 
