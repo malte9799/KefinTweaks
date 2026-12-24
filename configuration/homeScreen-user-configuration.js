@@ -97,8 +97,8 @@
         }
     }
 
-    async function getEditorDisplayPreferences() {
-        const userId = await resolvePreferencesTargetUserId();
+    async function getEditorDisplayPreferences(targetUserId = null) {
+        const userId = targetUserId || await resolvePreferencesTargetUserId();
         if (!userId) return null;
         const currentId = window.ApiClient?.getCurrentUserId?.();
         if (userId !== currentId && window.userHelper?.getUserDisplayPreferencesForUser) {
@@ -109,8 +109,8 @@
         return promise;
     }
 
-    async function saveEditorDisplayPreferences(displayPrefs) {
-        const userId = await resolvePreferencesTargetUserId();
+    async function saveEditorDisplayPreferences(displayPrefs, targetUserId = null) {
+        const userId = targetUserId || await resolvePreferencesTargetUserId();
         if (!userId || !displayPrefs) return false;
         if (window.userHelper?.updateDisplayPreferencesForUser) {
             return window.userHelper.updateDisplayPreferencesForUser(userId, displayPrefs, {
@@ -143,6 +143,15 @@
 
     /** Live editor sections for native Save outbound merge (User > Home). */
     let activeUserHomeEditorSections = null;
+
+    /** User the live editor was rendered for. */
+    let activeUserHomeEditorUserId = null;
+
+    /** Pair override changed in the live editor: undefined = untouched, null = server default. */
+    let activeUserHomeEditorPairOverride;
+
+    /** Slots the native selects were last set to by KefinTweaks. */
+    let lastNativeSelectSlots = null;
 
     /** One-shot ApiClient.updateDisplayPreferences arm state. */
     let nativeHomeSaveMergeState = null;
@@ -200,10 +209,54 @@
     }
 
     function syncNativeHomeSectionsFromKefin(sections, customPrefs, homeScreen, { syncUi = false } = {}) {
-        if (resolvePairNativeHomeSections(homeScreen)) {
-            return enableJellyfinSectionsFromKefin(sections, customPrefs, { syncUi });
+        const result = resolvePairNativeHomeSections(homeScreen)
+            ? enableJellyfinSectionsFromKefin(sections, customPrefs, { syncUi })
+            : disableAllNativeHomeSections(customPrefs, { syncUi });
+        if (syncUi) lastNativeSelectSlots = result.slots;
+        const recordChanged = recordWrittenNativeHomeSections(customPrefs, result.slots);
+        return { ...result, changed: result.changed || recordChanged };
+    }
+
+    /**
+     * kefinTweaks.nativeHomeSections: the native section types KefinTweaks last wrote to homesection0–9.
+     * A type found in the slots but not in here was added by another client.
+     * @returns {string[]|null} null when nothing has been recorded yet (prefs from v0.5.5 and older)
+     */
+    function getWrittenNativeHomeSections(customPrefs) {
+        const written = parseKefinTweaksBlob(customPrefs)?.nativeHomeSections;
+        return Array.isArray(written) ? written.map((type) => String(type).toLowerCase()) : null;
+    }
+
+    function getCurrentNativeHomeSections(customPrefs) {
+        const types = [];
+        for (let i = 0; i <= 9; i++) {
+            const type = resolveHomesectionValue(customPrefs, i);
+            if (type !== 'none' && !types.includes(type)) types.push(type);
         }
-        return disableAllNativeHomeSections(customPrefs, { syncUi });
+        return types;
+    }
+
+    /** @returns {Object|null} null when kefinTweaks holds something unreadable, which must not be overwritten */
+    function parseKefinTweaksBlob(customPrefs) {
+        const raw = customPrefs?.kefinTweaks;
+        if (!raw) return {};
+        try {
+            const parsed = typeof raw === 'string' ? JSON.parse(raw) : { ...raw };
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    /** @returns {boolean} whether the record changed */
+    function recordWrittenNativeHomeSections(customPrefs, slots) {
+        const kefin = parseKefinTweaksBlob(customPrefs);
+        if (!customPrefs || !kefin) return false;
+        const types = [...new Set(slots.filter((type) => type && type !== 'none'))];
+        if (JSON.stringify(kefin.nativeHomeSections) === JSON.stringify(types)) return false;
+        kefin.nativeHomeSections = types;
+        customPrefs.kefinTweaks = JSON.stringify(kefin);
+        return true;
     }
 
     function slugifyPinnedName(name) {
@@ -892,15 +945,27 @@
         let done = 0;
         let failed = 0;
         const progressToast = createProgressToast(total);
+        const nativeTypes = getSectionJellyfinIds(
+            (await buildServerSectionsById()).get(sectionId) || { id: sectionId }
+        );
         for (const user of users) {
             const userId = user.Id || user.id;
             const userName = user.Name || user.name || userId;
             try {
                 const prefs = await window.userHelper.getUserDisplayPreferencesForUser(userId);
+                // Without a record the leftover native slot would count as the user's wish and
+                // re-create the override. Only this section's types are marked as written.
+                let recorded = false;
+                if (hasStoredKefinHomeScreenPreferences(prefs?.CustomPrefs)
+                    && !getWrittenNativeHomeSections(prefs.CustomPrefs)) {
+                    const leftover = getCurrentNativeHomeSections(prefs.CustomPrefs)
+                        .filter((type) => nativeTypes.includes(type));
+                    if (leftover.length) recorded = recordWrittenNativeHomeSections(prefs.CustomPrefs, leftover);
+                }
                 let homeScreen = parseKefinTweaksHomeScreen(prefs?.CustomPrefs);
                 const before = homeScreen.sections.length;
                 homeScreen = removeSectionPref(homeScreen, sectionId);
-                if (homeScreen.sections.length !== before) {
+                if (recorded || homeScreen.sections.length !== before) {
                     await saveHomeScreenForUser(userId, homeScreen, prefs);
                 }
             } catch (e) {
@@ -1283,6 +1348,8 @@
 
     /**
      * Enable Kefin sections from native Jellyfin homesectionN (enable-only, no order changes).
+     * Types KefinTweaks wrote itself are skipped, otherwise a section the admin disabled later
+     * would come back as a user choice. Prefs without a record take every type once, as before.
      * If any candidate for a native type is already enabled, skip that type.
      * @returns {{ changed: boolean, enabledIds: string[] }}
      */
@@ -1292,13 +1359,8 @@
         const catalog = catalogSections || [];
         const prefMap = getSectionPrefMap(home);
 
-        const nativeTypes = [];
-        for (let i = 0; i <= 9; i++) {
-            const raw = resolveHomesectionValue(prefs, i);
-            if (!raw || String(raw).toLowerCase() === 'none') continue;
-            nativeTypes.push(String(raw).toLowerCase());
-        }
-        const uniqueNative = [...new Set(nativeTypes)];
+        const written = getWrittenNativeHomeSections(prefs) || [];
+        const uniqueNative = getCurrentNativeHomeSections(prefs).filter((type) => !written.includes(type));
         if (!uniqueNative.length) return { changed: false, enabledIds: [] };
 
         function sectionIsEnabled(section) {
@@ -2067,6 +2129,13 @@
         const target = (!jellyfinId || jellyfinId === 'none') ? 'none' : String(jellyfinId).toLowerCase();
         const options = Array.from(select.options || []);
 
+        // jellyfin-web gives the slot's default option value="", and its label is translated
+        const slotIndex = parseInt(String(select.id || '').replace('selectHomeSection', ''), 10) - 1;
+        if (DEFAULT_NATIVE_HOME_SECTIONS[slotIndex] === target
+            && !options.some(o => o.value === target) && options.some(o => o.value === '')) {
+            return '';
+        }
+
         if (target !== 'none') {
             const byValue = options.find(o => o.value === target);
             if (byValue) return byValue.value;
@@ -2146,12 +2215,14 @@
         });
         const updated = editorSections.map(section => {
             const storedId = getStoredSectionPrefId(section);
-            const serverSection = serverSectionsById.get(section.id) || section;
+            const serverSection = serverSectionsById.get(section.id)
+                || (isPinnedSectionId(section.id) ? section : null);
             const existingRaw = (home.sections || []).find(s => {
                 const pref = parseSectionPrefString(s);
                 return pref?.id && getPrefDedupeKey(pref) === storedId;
             });
             const existing = parseSectionPrefString(existingRaw) || {};
+            // No known default: store the values explicitly. The live row must never be its own default.
             const serverDefaults = section._userPrefDefaults
                 || getServerSectionDefaults(serverSection);
             return serializeSectionPref(
@@ -2165,6 +2236,16 @@
             ...home,
             sections: [...kept, ...updated]
         }).homeScreen;
+    }
+
+    /** Store the pair override only when it differs from the server default; undefined leaves it alone. */
+    function applyPairNativeOverride(homeScreen, value) {
+        if (value === undefined) return;
+        if (value === null || value === getServerPairNativeHomeSectionsDefault()) {
+            delete homeScreen.pairNativeHomeSections;
+        } else {
+            homeScreen.pairNativeHomeSections = value === true;
+        }
     }
 
     /**
@@ -2190,15 +2271,23 @@
         if (!customPrefs) customPrefs = {};
 
         const existingHomeScreen = parseKefinTweaksHomeScreen(customPrefs);
-        const serverMap = new Map();
-        sections.forEach((s) => {
-            if (s?.id) serverMap.set(s.id, s);
-        });
-        const homeScreen = mergeEditorSectionsIntoHomeScreen(existingHomeScreen, sections, serverMap);
+        const mergedConfig = window.KefinHomeScreen?.getConfig?.();
+        const homeScreen = mergeEditorSectionsIntoHomeScreen(
+            existingHomeScreen,
+            sections,
+            buildServerSectionsByIdFromConfig(mergedConfig)
+        );
+        // jellyfin-web may post prefs it loaded before the toggle was changed
+        applyPairNativeOverride(homeScreen, activeUserHomeEditorPairOverride);
         const kefin = typeof window.userHelper?.parseKefinTweaks === 'function'
             ? window.userHelper.parseKefinTweaks(customPrefs)
             : {};
         kefin.homeScreen = homeScreen;
+        // The form posts its selects as homesectionN. What KefinTweaks put there is no user choice,
+        // anything else the user picked in the native form.
+        if (lastNativeSelectSlots) {
+            kefin.nativeHomeSections = [...new Set(lastNativeSelectSlots.filter((type) => type !== 'none'))];
+        }
         return {
             kefinTweaks: JSON.stringify(kefin),
             kefinHomeScreen: JSON.stringify(homeScreenToLegacyArray(homeScreen))
@@ -2249,7 +2338,7 @@
     /**
      * One-shot: next ApiClient.updateDisplayPreferences merges live Kefin CustomPrefs, then disarms.
      */
-    function armNativeHomeSaveKefinMerge({ getSections, timeoutMs = 2000 } = {}) {
+    function armNativeHomeSaveKefinMerge({ getSections, timeoutMs = 15000 } = {}) {
         const apiClient = window.ApiClient;
         if (!apiClient || typeof apiClient.updateDisplayPreferences !== 'function') {
             WARN('armNativeHomeSaveKefinMerge: ApiClient.updateDisplayPreferences unavailable');
@@ -2281,6 +2370,11 @@
         nativeHomeSaveMergeState = state;
 
         apiClient.updateDisplayPreferences = function (...args) {
+            // jellyfin-apiclient: (id, prefs, userId, client). Posts of another list or user are not the form's Save.
+            if ((typeof args[0] === 'string' && args[0] !== 'usersettings')
+                || (typeof args[2] === 'string' && activeUserHomeEditorUserId && args[2] !== activeUserHomeEditorUserId)) {
+                return original(...args);
+            }
             try {
                 const sections = typeof state.getSections === 'function' ? state.getSections() : null;
                 const prefs = findDisplayPrefsArg(args);
@@ -2442,8 +2536,9 @@
      * @param {{ pairNativeHomeSections?: boolean|null }} [options]
      *   pairNativeHomeSections: true/false to set override; null/undefined to leave unchanged;
      *   pass 'default' symbol via omitOverride to clear dirty override
+     * @param {string|null} [targetUserId] defaults to the user in the URL at the time of the call
      */
-    async function saveUserPreferences(sections, options = {}) {
+    async function saveUserPreferences(sections, options = {}, targetUserId = null) {
         try {
             if (!window.userHelper || (!window.userHelper.getUserDisplayPreferences && !window.userHelper.getUserDisplayPreferencesForUser)) {
                 ERR('userHelper not available');
@@ -2451,7 +2546,7 @@
             }
 
             // Get display preferences for the user being edited (URL userId or session)
-            const displayPrefs = await getEditorDisplayPreferences();
+            const displayPrefs = await getEditorDisplayPreferences(targetUserId);
             
             if (!displayPrefs) {
                 ERR('Could not load display preferences');
@@ -2473,15 +2568,7 @@
 
             // Preserve or update dirty-only pairNativeHomeSections
             if (Object.prototype.hasOwnProperty.call(options, 'pairNativeHomeSections')) {
-                const serverDefault = getServerPairNativeHomeSectionsDefault();
-                const next = options.pairNativeHomeSections;
-                if (next === null || next === undefined) {
-                    delete homeScreen.pairNativeHomeSections;
-                } else if (next === serverDefault) {
-                    delete homeScreen.pairNativeHomeSections;
-                } else {
-                    homeScreen.pairNativeHomeSections = next === true;
-                }
+                applyPairNativeOverride(homeScreen, options.pairNativeHomeSections ?? null);
             } else if (typeof existingHomeScreen.pairNativeHomeSections === 'boolean') {
                 homeScreen.pairNativeHomeSections = existingHomeScreen.pairNativeHomeSections;
             }
@@ -2497,7 +2584,7 @@
             syncNativeHomeSectionsFromKefin(sections, customPrefs, homeScreen, { syncUi: true });
 
             // Save
-            const success = await saveEditorDisplayPreferences(displayPrefs);
+            const success = await saveEditorDisplayPreferences(displayPrefs, targetUserId);
             if (success) {
                 LOG('User preferences saved successfully');
                 window.homeScreen3?.notifyUserHomePreferencesChanged?.('userHomePrefsSaved');
@@ -2552,8 +2639,13 @@
         }
 
         activeUserHomeEditorSections = null;
+        activeUserHomeEditorUserId = null;
+        activeUserHomeEditorPairOverride = undefined;
 
         try {
+            // Later saves go to this user even if the page was left meanwhile
+            const editorUserId = await resolvePreferencesTargetUserId();
+
             container.innerHTML = '<div class="listItemBodyText secondary">Loading home sections…</div>';
 
             const apiReady = await waitForHomeScreenSectionsApi();
@@ -2620,7 +2712,10 @@
                 const next = {
                     ...section,
                     type: normalizeEditorSectionType(section),
-                    ...(caption != null && caption !== '' ? { caption } : {})
+                    ...(caption != null && caption !== '' ? { caption } : {}),
+                    // Taken before anything can be moved, so a later save compares with the real default
+                    _userPrefDefaults: section._userPrefDefaults
+                        || getServerSectionDefaults(serverSection || section)
                 };
                 if (groupMeta) {
                     next.discoveryGroupId = groupMeta.groupId;
@@ -2668,6 +2763,41 @@
                 </div>
             `;
 
+            // One save at a time. Changes made meanwhile are saved afterwards with the newest state;
+            // a failed save is not repeated until the next change.
+            const currentSections = [...allSections];
+            activeUserHomeEditorSections = currentSections;
+            activeUserHomeEditorUserId = editorUserId;
+            let savePending = false;
+            let runningSave = null;
+            let unsavedOptions = {};
+            // The native form reads its selects on Save, which can happen before a queued save ran
+            const syncNativeSelects = () => {
+                const homeScreen = { ...userConfig.homeScreen };
+                applyPairNativeOverride(homeScreen, activeUserHomeEditorPairOverride);
+                syncNativeHomeSectionsFromKefin(currentSections, {}, homeScreen, { syncUi: true });
+            };
+            const queueSave = (options = {}) => {
+                savePending = true;
+                Object.assign(unsavedOptions, options);
+                if (!runningSave) {
+                    runningSave = (async () => {
+                        try {
+                            while (savePending) {
+                                savePending = false;
+                                const saving = unsavedOptions;
+                                unsavedOptions = {};
+                                const ok = await saveUserPreferences(currentSections, saving, editorUserId);
+                                if (!ok) unsavedOptions = { ...saving, ...unsavedOptions };
+                            }
+                        } finally {
+                            runningSave = null;
+                        }
+                    })();
+                }
+                return runningSave;
+            };
+
             // Pair-native toggle: dirty-only persist (INVERTED UI: on in UI means flag == false)
             const pairCheckbox = container.querySelector('#kefin-user-pair-native-home-sections');
             const pairCard = pairCheckbox?.closest('.kefin-toggle-card');
@@ -2687,9 +2817,9 @@
                         window.KefinTweaksUI.updateToggleSwitchUI(pairSwitch, pairCheckbox.checked);
                     }
                     // For persistence: (flagValue === serverPairDefault) ? null : flagValue
-                    await saveUserPreferences(allSections, {
-                        pairNativeHomeSections: flagValue === serverPairDefault ? null : flagValue
-                    });
+                    activeUserHomeEditorPairOverride = flagValue === serverPairDefault ? null : flagValue;
+                    syncNativeSelects();
+                    await queueSave({ pairNativeHomeSections: activeUserHomeEditorPairOverride });
                 };
                 pairSwitch?.addEventListener('click', (e) => {
                     e.preventDefault();
@@ -2732,7 +2862,10 @@
                                             WARN('userHelper not available');
                                             return;
                                         }
-                                        const displayPrefs = await getEditorDisplayPreferences();
+                                        // A queued or running save would write the old layout back
+                                        savePending = false;
+                                        await runningSave;
+                                        const displayPrefs = await getEditorDisplayPreferences(editorUserId);
                                         if (!displayPrefs) {
                                             WARN('Could not load display preferences');
                                             return;
@@ -2748,7 +2881,21 @@
                                         kefin.homeScreen = existing;
                                         displayPrefs.CustomPrefs.kefinTweaks = JSON.stringify(kefin);
                                         displayPrefs.CustomPrefs.kefinHomeScreen = '[]';
-                                        const ok = await saveEditorDisplayPreferences(displayPrefs);
+                                        // Slots left as they were would bring the removed choices back
+                                        const serverEnabledSections = getServerEnabledSectionsForNativeSync();
+                                        if (serverEnabledSections.length) {
+                                            syncNativeHomeSectionsFromKefin(
+                                                serverEnabledSections,
+                                                displayPrefs.CustomPrefs,
+                                                existing
+                                            );
+                                        } else {
+                                            recordWrittenNativeHomeSections(
+                                                displayPrefs.CustomPrefs,
+                                                getCurrentNativeHomeSections(displayPrefs.CustomPrefs)
+                                            );
+                                        }
+                                        const ok = await saveEditorDisplayPreferences(displayPrefs, editorUserId);
                                         if (ok) {
                                             window.homeScreen3?.notifyUserHomePreferencesChanged?.('userHomePrefsRestoreDefaults');
                                             window.ModalSystem.close(modalId);
@@ -2773,49 +2920,22 @@
             // Find the sections-container which wraps both enabled and disabled lists
             const editorContainer = container.querySelector('.sections-container') || container.querySelector('.group-sections-list');
             if (editorContainer && window.KefinTweaksUI.setupOrderEditorListeners) {
-                // Track current section state
-                let currentSections = [...allSections];
-                activeUserHomeEditorSections = currentSections;
-                let isSaving = false;
-
-                // Extract save logic into reusable function
-                const performSave = async () => {
-                    if (isSaving) return; // Prevent concurrent saves
-                    isSaving = true;
-                    
-                    try {
-                        // Read DOM order and update sections array
-                        // Only read order from enabled sections list (disabled sections preserve their order)
-                        const enabledList = container.querySelector('.enabled-sections-list') || editorContainer.querySelector('.enabled-sections-list');
-                        const sectionIdToOrder = new Map();
-                        
-                        if (enabledList) {
-                            // Get all section rows in enabled list in their current DOM order
-                            const sectionRows = Array.from(enabledList.querySelectorAll('.section-row'));
-                            
-                            // Assign order values starting from 1, incrementing by 1 for each section in DOM order
-                            sectionRows.forEach((row, index) => {
-                                const sectionId = row.dataset.sectionId;
-                                if (sectionId) {
-                                    sectionIdToOrder.set(sectionId, index + 1);
-                                }
-                            });
-                        }
-                        
-                        // Update order values in currentSections based on DOM order (only for enabled sections)
-                        currentSections.forEach(section => {
-                            const domOrder = sectionIdToOrder.get(section.id);
-                            if (domOrder !== undefined) {
-                                // Only update order if section is in enabled list
-                                section.order = domOrder;
-                            }
-                            // Disabled sections keep their existing order value (not updated)
+                // Read the DOM order right away, so native Save and a running save's follow-up see it
+                const performSave = () => {
+                    // Only read order from enabled sections list (disabled sections preserve their order)
+                    const enabledList = container.querySelector('.enabled-sections-list') || editorContainer.querySelector('.enabled-sections-list');
+                    const sectionIdToOrder = new Map();
+                    if (enabledList) {
+                        Array.from(enabledList.querySelectorAll('.section-row')).forEach((row, index) => {
+                            if (row.dataset.sectionId) sectionIdToOrder.set(row.dataset.sectionId, index + 1);
                         });
-                        
-                        await saveUserPreferences(currentSections);
-                    } finally {
-                        isSaving = false;
                     }
+                    currentSections.forEach(section => {
+                        const domOrder = sectionIdToOrder.get(section.id);
+                        if (domOrder !== undefined) section.order = domOrder;
+                    });
+                    syncNativeSelects();
+                    return queueSave();
                 };
 
                 const handleToggleChange = async (sectionId, enabled) => {
@@ -2872,6 +2992,12 @@
                     armNativeHomeSaveKefinMerge({
                         getSections: () => activeUserHomeEditorSections
                     });
+                });
+                // Going back restores this page as it was, and jellyfin-web refills its selects from its
+                // own older copy. Saving that would bring back sections hidden since.
+                form.closest('.libraryPage')?.addEventListener('viewshow', (e) => {
+                    const editor = form.querySelector('#kefin-user-home-sections-editor');
+                    if (e.detail?.isRestored && editor) renderUserHomeSectionsEditor(editor);
                 });
             }
 

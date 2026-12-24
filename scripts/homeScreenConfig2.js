@@ -303,7 +303,7 @@
 				{
 					id: "liveTv-recordings",
 					type: "home",
-					name: "Recordings",
+					name: "Active Recordings",
 					jellyfinId: "activerecordings",
 					enabled: false,
 					order: 17,
@@ -315,6 +315,28 @@
 							path: "/LiveTv/Recordings",
 							queryOptions: {
 								IsInProgress: true,
+								Fields: "PrimaryImageAspectRatio",
+								Limit: 12,
+								EnableTotalRecordCount: "false",
+								ImageTypeLimit: 1,
+							},
+						},
+					],
+				},
+				{
+					id: "liveTv-latest-recordings",
+					type: "home",
+					name: "Latest Recordings",
+					enabled: false,
+					order: 21,
+					cardFormat: "Thumb",
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
+					userConfigurable: true,
+					queries: [
+						{
+							path: "/LiveTv/Recordings",
+							queryOptions: {
+								IsLibraryItem: false,
 								Fields: "PrimaryImageAspectRatio",
 								Limit: 12,
 								EnableTotalRecordCount: "false",

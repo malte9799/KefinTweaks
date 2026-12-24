@@ -39,7 +39,7 @@
 		apiClient.getItems(apiClient.getCurrentUserId(), {  
 		  IncludeItemTypes: 'Movie',
 		  Recursive: true,
-		  Fields: 'PrimaryImageAspectRatio,ImageTags,BackdropImageTags'
+		  Fields: 'OriginalTitle,PrimaryImageAspectRatio,ImageTags,BackdropImageTags'
 		}).then((data) => {
 			itemList = (data && data.Items) || [];
 			currentItemList = itemList.slice();
@@ -372,6 +372,7 @@
 		var image = document.createElement("IMG");
 		image.src = imageUrl;
 		image.dataset.movieName = randomItem.Name;
+		image.dataset.originalTitle = randomItem.OriginalTitle || '';
 		image.dataset.timeStarted = timeStarted.toString();
 		image.className = "fade-in";
 		
@@ -390,6 +391,7 @@
 		const newImage = document.createElement("IMG");
 		newImage.src = newImageUrl;
 		newImage.dataset.movieName = newItem.Name;
+		newImage.dataset.originalTitle = newItem.OriginalTitle || '';
 		newImage.dataset.timeStarted = timeStarted.toString();
 		newImage.className = "fade-in";
 		newImage.style.position = "absolute";
@@ -617,55 +619,41 @@
 	function checkGuess() {
 		if (!isQuizActive) return;
 		
-		var index = 0;
-		var quizItems = document.querySelectorAll('#quizContainer img');
-		var foundMatch = false;
-		
-		quizItems.forEach((item) => {
-			if (foundMatch) return;
-			
-			var guessValue = this.value.replace(/[^a-zA-Z ]/g, "");
-			var movieName = item.dataset.movieName.replace(/[^a-zA-Z ]/g, "");
-			var similarityScore = similarity(guessValue, movieName);
-			if (similarityScore > 0.5) {
-				console.log(`Similarity Score ${similarityScore} for guess ${guessValue} compared to ${movieName}`);
-				if (similarityScore > 0.95) {
-					console.log('match based on similarity ' + similarityScore);
-					
-					var currentTime = new Date();
-					var timeStarted = new Date(item.dataset.timeStarted);
-					var timePassed = (currentTime - timeStarted) / 1000;
-					var timeMultiplier = (120 - timePassed) / 120;
-					var pointsEarned = 120 * timeMultiplier;
-					titlesCorrect.push(item.dataset.movieName);
-					quizScore += pointsEarned;
-					correctGuesses++;
-					
-					// Track correct guess data
-					correctGuessesData.push({
-						movieName: item.dataset.movieName,
-						timePassed: timePassed,
-						pointsEarned: pointsEarned,
-						timestamp: currentTime
-					});
-					
-					console.log('Points earned: ' + pointsEarned + ' for ' + item.dataset.movieName + ' in ' + timePassed.toFixed(2) + ' seconds');
-					
-					// Show points animation
-					showPointsAnimation(item, Math.round(pointsEarned));
-					
-					// Update score display
-					updateScoreDisplay();
-					
-					// Replace image
-					addImageToQuiz(index);
-					this.value = '';
-					foundMatch = true;
-					return;
-				}
-			}
-			index++;
+		var quizItems = Array.from(document.querySelectorAll('#quizContainer img'));
+		// A solved image stays in the DOM while it fades out
+		var index = findBestMatch(this.value, quizItems.map((item) =>
+			item.classList.contains('fade-out') ? [] : [item.dataset.movieName, item.dataset.originalTitle]));
+		if (index === -1) return;
+		var item = quizItems[index];
+
+		var currentTime = new Date();
+		var timeStarted = new Date(item.dataset.timeStarted);
+		var timePassed = (currentTime - timeStarted) / 1000;
+		var timeMultiplier = (120 - timePassed) / 120;
+		var pointsEarned = 120 * timeMultiplier;
+		titlesCorrect.push(item.dataset.movieName);
+		quizScore += pointsEarned;
+		correctGuesses++;
+
+		// Track correct guess data
+		correctGuessesData.push({
+			movieName: item.dataset.movieName,
+			timePassed: timePassed,
+			pointsEarned: pointsEarned,
+			timestamp: currentTime
 		});
+
+		console.log('Points earned: ' + pointsEarned + ' for ' + item.dataset.movieName + ' in ' + timePassed.toFixed(2) + ' seconds');
+
+		// Show points animation
+		showPointsAnimation(item, Math.round(pointsEarned));
+
+		// Update score display
+		updateScoreDisplay();
+
+		// Replace image
+		addImageToQuiz(index);
+		this.value = '';
 	}
 	
 	function showPointsAnimation(imageElement, points) {
@@ -783,45 +771,149 @@
 		console.log('Quiz rerolled! All 9 images replaced.');
 	}
 	
-	function similarity(s1, s2) {
-		var longer = s1;
-		var shorter = s2;
-		if (s1.length < s2.length) {
-			longer = s2;
-			shorter = s1;
-		}
-		var longerLength = longer.length;
-		if (longerLength == 0) {
-			return 1.0;
-		}
-		return (longerLength - editDistance(longer, shorter)) / parseFloat(longerLength);
-	}
-	
-	function editDistance(s1, s2) {
-		s1 = s1.toLowerCase();
-		s2 = s2.toLowerCase();
+	// --- Title matching. checkGuess runs on every keystroke, so half-typed titles must not match. ---
 
-		var costs = new Array();
-		for (var i = 0; i <= s1.length; i++) {
-		var lastValue = i;
-		for (var j = 0; j <= s2.length; j++) {
-			if (i == 0)
-				costs[j] = j;
-			else {
-				if (j > 0) {
-					var newValue = costs[j - 1];
-					if (s1.charAt(i - 1) != s2.charAt(j - 1))
-					newValue = Math.min(Math.min(newValue, lastValue),
-					costs[j]) + 1;
-					costs[j - 1] = lastValue;
-					lastValue = newValue;
+	var SPECIAL_LETTERS = { 'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'ø': 'o', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ı': 'i' };
+	var ROMAN_NUMERALS = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii', 'xiii'];
+	var NUMBER_WORDS = {
+		__proto__: null,
+		one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+		eins: 1, zwei: 2, drei: 3, vier: 4, 'fünf': 5, funf: 5, fuenf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, 'zwölf': 12, zwolf: 12, zwoelf: 12, dreizehn: 13
+	};
+	var SEQUEL_MARKER = /^(part|teil|episode|vol|volume|chapter|kapitel)$/;
+	// Title parts made only of these words (and numbers) do not identify a movie
+	var GENERIC_WORD = /^(part|teil|episode|vol|volume|chapter|kapitel|the|a|der|die|das|movie|film|directors|extended|special|final|cut|edition|version|uncut|remastered)$/;
+	var ARTICLE = /^(the|an?|der|die|das|den|dem|des|eine?|einen|einem|einer|eines)$/;
+
+	// Lower-case words without accents and punctuation; sequel numbers become digits.
+	function titleWords(text) {
+		var words = text.toLowerCase()
+			// Only Latin-style accents: other scripts need their combining marks
+			.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')
+			.replace(/[ßæœøłđðþı]/g, (letter) => SPECIAL_LETTERS[letter])
+			.replace(/['’‘`´]/g, '')
+			.replace(/&/g, ' and ')
+			.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+			.trim().split(' ').filter(Boolean);
+
+		return words.map((word, i) => {
+			if (word === 'und') return 'and';
+			if (i === 0) return word;
+			var afterMarker = SEQUEL_MARKER.test(words[i - 1]);
+			if (afterMarker && NUMBER_WORDS[word]) return String(NUMBER_WORDS[word]);
+			// A single i, v or x is only a number at the end (but not in "A.I.") or after "Part", "Episode", ...
+			var roman = ROMAN_NUMERALS.indexOf(word) + 1;
+			return roman && (word.length > 1 || afterMarker || (i === words.length - 1 && words[i - 1].length > 1)) ? String(roman) : word;
+		});
+	}
+
+	// Compare without spaces, so that "Spider-Man", "Spider Man" and "Spiderman" are equal.
+	function titleForm(words) {
+		var rest = words;
+		// "Die" in "Die Hard" and "Die Another Day" is not the German article
+		if (words.length > 1 && ARTICLE.test(words[0]) && !(words[0] === 'die' && /^(hard|another)$/.test(words[1]))) {
+			rest = words.slice(1);
+		}
+		var full = words.join('');
+		var bare = rest.join('');
+		return {
+			full: full,
+			// Very short rests ("A.I.", "The One") would match by accident
+			bare: bare.length >= 4 ? bare : full,
+			numbers: words.map((word) => NUMBER_WORDS[word] || (word.match(/\p{N}+/gu) || []).join(',')).filter(Boolean).join(',')
+		};
+	}
+
+	// All accepted forms of a movie: name and original title, complete and split at ": " and " - ".
+	function titleForms(titles) {
+		var forms = [];
+		function add(text, isPart) {
+			var words = titleWords(text);
+			if (words.length === 0) return;
+			if (isPart && (words.join('').length < 3 || words.every((word) => GENERIC_WORD.test(word) || /^\p{N}+$/u.test(word)))) return;
+			var form = titleForm(words);
+			form.isPart = isPart;
+			forms.push(form);
+		}
+
+		titles.filter(Boolean).forEach((title) => {
+			title = title.normalize('NFC');
+			// "Ü" may be typed as "U" or "Ue"
+			var spelledOut = title.replace(/[äöüÄÖÜ]/g, (letter) => letter + 'e');
+			new Set([title, spelledOut]).forEach((text) => {
+				add(text, false);
+				// "3:10 to Yuma" has no space after the colon and stays whole
+				var parts = text.split(/\s*:\s+|\s*：\s*|\s+[-–—]\s+/);
+				if (parts.length < 2) return;
+				parts.forEach((part, i) => {
+					add(part, true);
+					if (i > 0 && i < parts.length - 1) add(parts.slice(0, i + 1).join(' '), true);
+				});
+			});
+		});
+		return forms;
+	}
+
+	// Typos between guess and title, or Infinity if there are too many or one of them just looks unfinished.
+	function countTypos(guess, title) {
+		var allowed = title.length < 6 ? 0 : title.length < 12 ? 1 : 2;
+		if (Math.abs(guess.length - title.length) > allowed) return Infinity;
+		// The end must be right, or "Alien C..." would already solve "Aliens"
+		var sameEnd = guess.slice(-1) === title.slice(-1);
+		var swappedEnd = guess.slice(-2) === title.slice(-1) + title.slice(-2, -1);
+		if (!sameEnd && !swappedEnd) return Infinity;
+
+		// Edit distance in which two swapped letters count as one typo
+		var rows = [];
+		for (var i = 0; i <= guess.length; i++) {
+			rows.push([i]);
+			for (var j = 1; j <= title.length; j++) {
+				if (i === 0) {
+					rows[0].push(j);
+					continue;
+				}
+				var cost = Math.min(
+					rows[i - 1][j] + 1,
+					rows[i][j - 1] + 1,
+					rows[i - 1][j - 1] + (guess[i - 1] === title[j - 1] ? 0 : 1)
+				);
+				if (i > 1 && j > 1 && guess[i - 1] === title[j - 2] && guess[i - 2] === title[j - 1]) {
+					cost = Math.min(cost, rows[i - 2][j - 2] + 1);
+				}
+				rows[i].push(cost);
 			}
-		  }
 		}
-		if (i > 0)
-		  costs[s2.length] = lastValue;
-		}
-		return costs[s2.length];
+
+		var typos = rows[guess.length][title.length];
+		if (typos > allowed) return Infinity;
+		// Closer to the beginning of the title: still typing. Closer with its own end cut off: "Aliens" for "Alien".
+		var unfinished = rows[guess.length].slice(0, -1).some((distance) => distance < typos) ||
+			rows.slice(0, -1).some((row) => row[title.length] < typos);
+		return unfinished ? Infinity : typos;
+	}
+
+	// Lower is better: complete title, title without article, part of a title, then typos.
+	function matchRank(guess, form) {
+		if (guess.full === form.full) return form.isPart ? 2 : 0;
+		if (guess.bare === form.bare) return form.isPart ? 3 : 1;
+		if (guess.numbers !== form.numbers) return Infinity;
+		return 4 + 2 * countTypos(guess.bare, form.bare) + (form.isPart ? 1 : 0);
+	}
+
+	// Index of the movie (given as [name, originalTitle]) that fits the guess best, or -1.
+	function findBestMatch(guessText, movies) {
+		var words = titleWords(guessText);
+		if (words.length === 0) return -1;
+		var guess = titleForm(words);
+		var movieForms = movies.map(titleForms);
+		var ranks = movieForms.map((forms) => Math.min(Infinity, ...forms.map((form) => matchRank(guess, form))));
+		var best = Math.min(Infinity, ...ranks);
+		if (best === Infinity) return -1;
+
+		// Wait if this is only a loose match and could become the complete title of another movie
+		var mayContinue = best > 0 && movieForms.some((forms, i) => ranks[i] === Infinity &&
+			forms.some((form) => !form.isPart && (form.full.startsWith(guess.full) || form.bare.startsWith(guess.bare))));
+		return mayContinue ? -1 : ranks.indexOf(best);
 	}
 
 	function showScoreModal() {

@@ -684,7 +684,7 @@ This is an internal feature that is leveraged by existing KefinTweaks features l
    Resolves an issue that causes backgrounds to be added to the DOM endlesslly when a tab is not focused and Backdrop images are enabled
 
 - **Infinite Scroll**:  
-   Adds infinite scrolling to the Movies and TV library pages. Loads batches of 100 items at a time and supports filtering and sorting.
+   Adds infinite scrolling to the Movies and TV library pages. In the Modern layout, the first tab of music and mixed libraries is supported too. Loads batches of 100 items at a time and supports filtering and sorting.
 
 - **LocalStorage Caching**:  
    Local caching for data related to Watchlist, Series Progress, Movie History and Top People
