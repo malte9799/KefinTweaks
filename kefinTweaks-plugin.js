@@ -1500,8 +1500,9 @@ window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
     // Build kefinTweaksRoot URL from selections
     function buildKefinTweaksRootUrl(sourceType, source, commitHash) {
         if (sourceType === 'custom') {
-            // Ensure URL ends with /
-            return source.endsWith('/') ? source : source + '/';
+            // The root is a folder: drop a pasted script file such as kefinTweaks-plugin.js, and end with /
+            const folder = source.trim().replace(/\/[^\/]+\.js(?:[?#].*)?\/*$/i, '');
+            return folder.endsWith('/') ? folder : folder + '/';
         }
 
         // GitHub source (branch names like main/experimental are resolved by jsDelivr to latest commit at load time)

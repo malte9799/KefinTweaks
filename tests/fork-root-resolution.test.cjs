@@ -35,3 +35,14 @@ for (const file of ['injector.js', 'kefinTweaks-plugin.js']) {
         }
     });
 }
+
+test('a script URL pasted as custom source is saved as its folder', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../kefinTweaks-plugin.js'), 'utf8')
+        .match(/^( *)function buildKefinTweaksRootUrl\([\s\S]*?^\1\}/m)[0];
+    const build = vm.runInNewContext(`${source}\nbuildKefinTweaksRootUrl;`);
+    const root = `${CDN}malte9799/KefinTweaks@latest/`;
+    for (const input of [root, root.slice(0, -1), `${root}kefinTweaks-plugin.js`, `${root}kefinTweaks-plugin.js/`, ` ${root}kefinTweaks-plugin.js?v=1 `]) {
+        assert.equal(build('custom', input), root);
+    }
+    assert.equal(build('custom', '/web/KefinTweaks'), '/web/KefinTweaks/');
+});
