@@ -439,9 +439,7 @@
                                 const defaultSkinNames = new Set((window.KefinTweaksDefaultSkinsConfig?.skins || []).map(s => s.name));
                                 return !defaultSkinNames.has(s.name);
                             }).map(s => ({
-                                name: s.name,
-                                author: s.author,
-                                url: s.url,
+                                ...s,
                                 colorSchemes: s.colorSchemes || []
                             })), null, 2)}</textarea>
                         </div>
