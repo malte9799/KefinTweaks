@@ -787,6 +787,85 @@
         }
     }
 
+    let offscreenSections = null;
+
+    /**
+     * Discovery keeps appending rows, and themes with :has() rules on cards make the browser restyle all of them
+     * whenever anything is added to the page, such as a context menu. Hide the content of rows far outside the
+     * viewport while the row itself keeps its height. This uses display: none rather than content-visibility, because
+     * scripts that measure cards would force every skipped row to be laid out again.
+     */
+    function watchOffscreenSections(container) {
+        if (offscreenSections?.container === container) return;
+        offscreenSections?.disconnect();
+        offscreenSections = null;
+        if (isTvLayoutChrome()) return;
+
+        // Far rows that still show placeholders. Their height is not final, so they are looked at again once loaded.
+        const loading = new Set();
+        const recheck = (section) => {
+            visibility.unobserve(section);
+            visibility.observe(section);
+        };
+
+        const visibility = new IntersectionObserver((entries) => {
+            loading.forEach((section) => {
+                if (section.querySelector('.skeleton-card')) return;
+                loading.delete(section);
+                recheck(section);
+            });
+            entries.forEach(({ target, isIntersecting, boundingClientRect }) => {
+                if (isIntersecting) {
+                    loading.delete(target);
+                    target.classList.remove('kefin-section-offscreen');
+                } else if (target.querySelector('.skeleton-card')) {
+                    loading.add(target);
+                } else if (
+                    boundingClientRect.height > 0
+                    && !target.classList.contains('kefin-section-offscreen')
+                    && !target.contains(document.activeElement)
+                ) {
+                    target.style.setProperty('--kefin-section-height', `${boundingClientRect.height}px`);
+                    target.classList.add('kefin-section-offscreen');
+                }
+            });
+        }, { rootMargin: '1200px 0px' });
+
+        const children = new MutationObserver((mutations) => {
+            mutations.forEach(({ addedNodes, removedNodes }) => {
+                removedNodes.forEach((node) => {
+                    if (node.nodeType !== 1) return;
+                    loading.delete(node);
+                    visibility.unobserve(node);
+                });
+                addedNodes.forEach((node) => node.nodeType === 1 && visibility.observe(node));
+            });
+        });
+        Array.from(container.children).forEach((section) => visibility.observe(section));
+        children.observe(container, { childList: true });
+
+        // Card sizes depend on the width, so stored heights are stale after rotating a phone
+        let width = container.clientWidth;
+        const resize = new ResizeObserver(() => {
+            if (!container.clientWidth || container.clientWidth === width) return;
+            width = container.clientWidth;
+            container.querySelectorAll(':scope > .kefin-section-offscreen').forEach((section) => {
+                section.classList.remove('kefin-section-offscreen');
+                recheck(section);
+            });
+        });
+        resize.observe(container);
+
+        offscreenSections = {
+            container,
+            disconnect() {
+                resize.disconnect();
+                children.disconnect();
+                visibility.disconnect();
+            }
+        };
+    }
+
     /**
      * Main Entry Point
      */
@@ -810,6 +889,7 @@
         disconnectHomeSectionsReadyObserver();
 
         addHomeScreenSentinel(container);
+        watchOffscreenSections(container);
 
         // If Home-category sections already exist, avoid re-running full init.
         // Discovery-only remounts (e.g. back to Discover) must not skip home render.

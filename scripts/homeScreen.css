@@ -713,3 +713,24 @@ html[data-active-page="home"] body[data-seasonal-background="true"] .backdropCon
 body:has(.MuiAppBar-root):has(#slides-container):not(:has(#slides-container .slide-content)):not(.media-bar-mobile-16-9, .media-bar-mobile-4-3) .homePage #homeTab .homeSectionsContainer.sections:not([data-category="none"]) {
 	top: 0 !important;
 }
+
+/* Compatibility Fix for the Media Bar Plugin https://github.com/MakD/Jellyfin-Media-Bar combined with themes such as
+   NeutralFin that stretch #slides-container to the full page. In portrait the plugin places its content relative to a
+   shorter stage (--slideshow-height), so a stretched one pushes the info box down over the home sections. */
+@media (max-width: 767px) and (orientation: portrait) {
+	:root:is(.sspure-marquee, .sspure-plate) #slides-container {
+		top: 0 !important;
+		margin-top: 0 !important;
+		height: var(--slideshow-height) !important;
+	}
+}
+
+/* Set by homeScreen3.js on rows far outside the viewport */
+.homeSectionsContainer > .kefin-section-offscreen {
+	box-sizing: border-box;
+	height: var(--kefin-section-height);
+}
+
+.homeSectionsContainer > .kefin-section-offscreen > * {
+	display: none !important;
+}
