@@ -209,7 +209,7 @@ function createWindow({ modern = true, htmlClass = 'layout-desktop' } = {}) {
         window, document, store, listeners,
         // Runs waiting timers with at most this delay, e.g. not the retry or cooldown timers.
         runTimers(maxDelay = Infinity) {
-            timers.forEach((timer) => {
+            [...timers].sort((a, b) => a.delay - b.delay).forEach((timer) => {
                 if (!timer.fn || timer.delay > maxDelay) return;
                 const { fn } = timer;
                 timer.fn = null;
@@ -483,6 +483,16 @@ test('scrolling does not start a second load while a retry is waiting', async ()
     await f.cooldown();
     assert.equal(f.requests.length, 3);
     assert.equal(f.appended().length, 100);
+});
+
+test('the loading indicator goes away after the last retry', async () => {
+    const f = await library();
+    f.fail = true;
+    await f.scroll();
+    assert.notEqual(f.document.getElementById('infinite-scroll-loading-indicator'), null);
+    for (let i = 0; i < 6; i++) await f.cooldown();
+    assert.equal(f.requests.length, 4);
+    assert.equal(f.document.getElementById('infinite-scroll-loading-indicator'), null);
 });
 
 // --- Labels and buttons ----------------------------------------------------------------

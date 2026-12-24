@@ -108,9 +108,11 @@
                 height: 1em;
                 display: inline-block;
                 flex-shrink: 0;
-                fill: currentcolor;
                 font-size: 1.5rem;
                 user-select: none;
+            }
+            :where([data-kefin-library-card] .MuiSvgIcon-root) {
+                fill: currentcolor;
             }
             :where([data-kefin-library-card]) .playstatebutton-played > .MuiSvgIcon-root,
             :where([data-kefin-library-card]) .ratingbutton-withrating > .MuiSvgIcon-root {
@@ -177,7 +179,7 @@
         
         // Show with animation
         setTimeout(() => {
-            loadingIndicator.classList.add('show');
+            if (loading) loadingIndicator.classList.add('show');
         }, 10);
         
         LOG('Loading indicator shown');
@@ -192,7 +194,7 @@
             // Remove from DOM after animation
             setTimeout(() => {
                 // A new load may have shown it again in the meantime
-                if (loadingIndicator.parentNode && !loadingIndicator.classList.contains('show')) {
+                if (loadingIndicator.parentNode && !loading) {
                     loadingIndicator.parentNode.removeChild(loadingIndicator);
                 }
             }, 300);
