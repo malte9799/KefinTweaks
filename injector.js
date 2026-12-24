@@ -110,7 +110,7 @@
     
     /**
      * Extracts version string from root URL
-     * @param {string} root - The root URL (e.g., "https://cdn.jsdelivr.net/gh/ranaldsgift/KefinTweaks@v0.3.3/")
+     * @param {string} root - The root URL (e.g., "https://cdn.jsdelivr.net/gh/malte9799/KefinTweaks@v0.3.3/")
      * @returns {string} Version string (e.g., "0.3.3", "latest", "development", or commit hash)
      */
     function extractVersionFromRoot(root) {
@@ -838,7 +838,7 @@
         if (latestMatch) {
             // Fetch the latest release version number
             try {
-                const response = await fetch('https://api.github.com/repos/ranaldsgift/KefinTweaks/releases/latest');
+                const response = await fetch('https://api.github.com/repos/malte9799/KefinTweaks/releases/latest');
                 if (response.ok) {
                     const data = await response.json();
                     if (data && data.tag_name) {
@@ -859,7 +859,7 @@
         } else if (mainMatch) {
             // Fetch the latest commit hash from the main branch
             try {
-                const response = await fetch('https://api.github.com/repos/ranaldsgift/KefinTweaks/commits/main');
+                const response = await fetch('https://api.github.com/repos/malte9799/KefinTweaks/commits/main');
                 if (response.ok) {
                     const commit = await response.json();
                     if (commit && commit.sha) {
@@ -879,7 +879,7 @@
         } else if (experimentalMatch) {
             // Fetch the latest commit hash from the experimental branch
             try {
-                const response = await fetch('https://api.github.com/repos/ranaldsgift/KefinTweaks/commits/experimental');
+                const response = await fetch('https://api.github.com/repos/malte9799/KefinTweaks/commits/experimental');
                 if (response.ok) {
                     const commit = await response.json();
                     if (commit && commit.sha) {

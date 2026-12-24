@@ -18,6 +18,13 @@
 
 <hr style="background: #b4c5fb !important;">
 
+> [!NOTE]
+> This is a maintained fork of [ranaldsgift/KefinTweaks](https://github.com/ranaldsgift/KefinTweaks), with the open pull requests and issues of the original taken over. All credit for KefinTweaks goes to its original author.
+>
+> **Switching from the original:** replace the script URL in JS Injector with the one from the [Setup Instructions](#setup-instructions), then select **Development** as the version in the KefinTweaks plugin page.
+>
+> **Reporting a bug:** run `localStorage.setItem('kefinTweaksDebug', 'true')` in the browser console and reload to get the detailed logs.
+
 **KefinTweaks is a comprehensive collection of enhancements and customizations for Jellyfin, focused on, but not limited to, filling gaps in functionality based on the community's most desired [Feature Requests](https://features.jellyfin.org/?view=most-wanted). This includes things like a [Watchlist](#watchlist), a [customizable Home Screen](#enhanced-home-screen), an [improved search experience](#enhanced-search), and an [Appearance Manager](#skin-manager)**.
 
 While working on these scripts to meet my personal needs, I noticed that there was a lot of overlap between the functionality I desire and many of the requested features by the community so I thought it would be a good idea to share this for anyone who may be interested.
@@ -103,12 +110,12 @@ Note: The Slideshow at the top of the Home Screen in the video below is from the
 
 ```javascript
 const script = document.createElement("script");
-script.src = `https://cdn.jsdelivr.net/gh/ranaldsgift/KefinTweaks@latest/kefinTweaks-plugin.js`;
+script.src = `https://cdn.jsdelivr.net/gh/malte9799/KefinTweaks@main/kefinTweaks-plugin.js`;
 script.async = true;
 document.head.appendChild(script);
 ```
 
-If you are hosting the script yourself, replace the `https://cdn.jsdelivr.net/gh/ranaldsgift/KefinTweaks@latest/` with your hosted location + `/KefinTweaks/`. You should be able to include the scripts in your jellyfin-web folder and access it from `/web/KefinTweaks` if you like.
+If you are hosting the script yourself, replace the `https://cdn.jsdelivr.net/gh/malte9799/KefinTweaks@main/` with your hosted location + `/KefinTweaks/`. You should be able to include the scripts in your jellyfin-web folder and access it from `/web/KefinTweaks` if you like.
 
 3. **Navigate to the Plugins page and click on KefinTweaks**
 4. **Choose your preferred plugin version, or specify a custom source if you are self hosting the scripts**
@@ -389,9 +396,9 @@ Section Customization
 
 | All existing Jellyfin artwork types supported |
 | :---: |
-| ![Artwork support](https://raw.githubusercontent.com/ranaldsgift/KefinTweaks/refs/heads/experimental/pages/images/releases/v0.5/cardformats.webp) |
+| ![Artwork support](https://raw.githubusercontent.com/malte9799/KefinTweaks/refs/heads/experimental/pages/images/releases/v0.5/cardformats.webp) |
 | 14 Different Border Styles |
-| ![Border styles](https://raw.githubusercontent.com/ranaldsgift/KefinTweaks/refs/heads/experimental/pages/images/releases/v0.5/borders.webp) |  
+| ![Border styles](https://raw.githubusercontent.com/malte9799/KefinTweaks/refs/heads/experimental/pages/images/releases/v0.5/borders.webp) |  
 
 &nbsp;
 
@@ -414,7 +421,7 @@ Spotlight Customization
 
 | Spotlight Section Variations |
 | :---: |
-| ![Spotlight sections](https://raw.githubusercontent.com/ranaldsgift/KefinTweaks/refs/heads/experimental/pages/images/releases/v0.5/spotlights.webp) |  
+| ![Spotlight sections](https://raw.githubusercontent.com/malte9799/KefinTweaks/refs/heads/experimental/pages/images/releases/v0.5/spotlights.webp) |  
 
 &nbsp;
 
@@ -425,7 +432,7 @@ Section Editor: Wizard
 
 | Section Creation Wizard |
 | :---: |
-| ![Section wizard](https://raw.githubusercontent.com/ranaldsgift/KefinTweaks/refs/heads/experimental/pages/images/releases/v0.5/wizard.webp) |  
+| ![Section wizard](https://raw.githubusercontent.com/malte9799/KefinTweaks/refs/heads/experimental/pages/images/releases/v0.5/wizard.webp) |  
 
 &nbsp;
 

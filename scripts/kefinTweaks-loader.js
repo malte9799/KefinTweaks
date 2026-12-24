@@ -1021,7 +1021,7 @@
     }
 
     function isOfficialJsDelivrKefinRoot(root) {
-        return /cdn\.jsdelivr\.net\/gh\/ranaldsgift\/KefinTweaks@/i.test(String(root || ''));
+        return /cdn\.jsdelivr\.net\/gh\/(?:ranaldsgift|malte9799)\/KefinTweaks@/i.test(String(root || ''));
     }
 
     /**
