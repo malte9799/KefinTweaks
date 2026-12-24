@@ -830,6 +830,10 @@
     
     // Resolve @latest, @main, or @experimental to actual version/commit hash (so user always loads latest from that ref)
     async function resolveRootVersion(root) {
+        // Versions are looked up in this fork, so a floating root of the original repository must move here too.
+        // Pinned tags and commits of the original stay as they are.
+        root = root.replace(/(cdn\.jsdelivr\.net\/gh\/)ranaldsgift(\/KefinTweaks@(?:latest|main|experimental)(?:\/|$))/i, '$1malte9799$2');
+
         // Check if root contains @latest, @main, or @experimental
         const latestMatch = root.match(/@latest(\/|$)/);
         const mainMatch = root.match(/@main(\/|$)/);
