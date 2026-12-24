@@ -5,7 +5,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks SeriesInfo]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks SeriesInfo]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks SeriesInfo]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks SeriesInfo]', ...args);
 

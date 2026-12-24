@@ -6,7 +6,7 @@
     'use strict';
     
     // Common logging function
-    const LOG = (...args) => console.log('[KefinTweaks HeaderTabs]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks HeaderTabs]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks HeaderTabs]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks HeaderTabs]', ...args);
     

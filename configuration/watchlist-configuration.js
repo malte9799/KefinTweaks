@@ -3,7 +3,7 @@
 (function () {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks Watchlist Config]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks Watchlist Config]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks Watchlist Config]', ...args);
 
     const MODAL_ID = 'kefin-watchlist-config';

@@ -4,7 +4,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks SkinManager Config]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks SkinManager Config]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks SkinManager Config]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks SkinManager Config]', ...args);
 

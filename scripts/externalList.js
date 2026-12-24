@@ -2,7 +2,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks ExternalList]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks ExternalList]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks ExternalList]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks ExternalList]', ...args);
 

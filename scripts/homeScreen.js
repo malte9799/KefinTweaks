@@ -8,7 +8,7 @@
     'use strict';
     
     // Common logging function
-    const LOG = (...args) => console.log('[KefinTweaks HomeScreen]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks HomeScreen]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks HomeScreen]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks HomeScreen]', ...args);
     

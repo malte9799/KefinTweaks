@@ -7,7 +7,7 @@
     'use strict';
     
     // Common logging function
-    const LOG = (...args) => console.log('[KefinTweaks SkinManager]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks SkinManager]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks SkinManager]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks SkinManager]', ...args);
     

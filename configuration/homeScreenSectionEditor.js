@@ -4,7 +4,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks Section Editor]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks Section Editor]', ...args);
 
     const CREATE_FLOW_MODAL_ID = 'kefin-homescreen-section-create-flow';
     const DEFAULT_SECTION_QUERY_LIMIT = 16;

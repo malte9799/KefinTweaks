@@ -7,7 +7,7 @@
     'use strict';
     
     // Common logging function
-    const LOG = (...args) => console.log('[KefinTweaks SubtitleSearch]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks SubtitleSearch]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks SubtitleSearch]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks SubtitleSearch]', ...args);
     

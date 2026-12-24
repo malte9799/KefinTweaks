@@ -1,7 +1,7 @@
 (function() {
     'use strict';
     
-    const LOG = (...args) => console.log('[KefinTweaks DataHelper]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks DataHelper]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks DataHelper]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks DataHelper]', ...args);
     

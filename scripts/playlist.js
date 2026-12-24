@@ -8,7 +8,7 @@
     'use strict';
     
     // Common logging function
-    const LOG = (...args) => console.log('[KefinTweaks Playlist]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks Playlist]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks Playlist]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks Playlist]', ...args);
     

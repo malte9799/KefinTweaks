@@ -2,7 +2,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks HomeScreenPin]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks HomeScreenPin]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks HomeScreenPin]', ...args);
 
     const PARENT_PIN_TYPES = new Set([

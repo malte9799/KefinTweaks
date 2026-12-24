@@ -3,7 +3,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks LibraryCache]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks LibraryCache]', ...args);
 
     function normalizeType(type) {
         const t = String(type || '').toLowerCase();

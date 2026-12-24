@@ -2,7 +2,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks HomeSectionConfigure]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks HomeSectionConfigure]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks HomeSectionConfigure]', ...args);
 
     const runtime = new Map();

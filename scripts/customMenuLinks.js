@@ -5,7 +5,7 @@
 (function() {
     'use strict';
     
-    const LOG = (...args) => console.log('[KefinTweaks CustomMenuLinks]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks CustomMenuLinks]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks CustomMenuLinks]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks CustomMenuLinks]', ...args);
     

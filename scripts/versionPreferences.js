@@ -4,7 +4,7 @@
 (function () {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks VersionPreferences]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks VersionPreferences]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks VersionPreferences]', ...args);
 
     const NONE_SENTINEL = 'None';

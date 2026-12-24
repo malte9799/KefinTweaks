@@ -7,7 +7,7 @@
     const RETRY_DELAY = 1000;
     
     // Common logging functions
-    const LOG = (...args) => console.log('[KefinTweaks InfiniteScroll]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks InfiniteScroll]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks InfiniteScroll]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks InfiniteScroll]', ...args);
     

@@ -5,7 +5,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks FlattenSingleSeasonShows]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks FlattenSingleSeasonShows]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks FlattenSingleSeasonShows]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks FlattenSingleSeasonShows]', ...args);
 

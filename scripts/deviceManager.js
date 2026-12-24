@@ -6,7 +6,7 @@
     'use strict';
     
     // Logging functions
-    const LOG = (...args) => console.log('[DeviceManager]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[DeviceManager]', ...args);
     const WARN = (...args) => console.warn('[DeviceManager]', ...args);
     const ERR = (...args) => console.error('[DeviceManager]', ...args);
     

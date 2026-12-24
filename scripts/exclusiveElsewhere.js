@@ -20,7 +20,7 @@
     'use strict';
     
     // Common logging function
-    const LOG = (...args) => console.log('[KefinTweaks ExclusiveElsewhere]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks ExclusiveElsewhere]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks ExclusiveElsewhere]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks ExclusiveElsewhere]', ...args);
     

@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks Statistics]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks Statistics]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks Statistics]', ...args);
 
     // Tunable thresholds (ms / ticks)
