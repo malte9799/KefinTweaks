@@ -21,7 +21,7 @@
 > [!NOTE]
 > This is a maintained fork of [ranaldsgift/KefinTweaks](https://github.com/ranaldsgift/KefinTweaks), with the open pull requests and issues of the original taken over. All credit for KefinTweaks goes to its original author.
 >
-> **Switching from the original:** replace the script URL in JS Injector with the one from the [Setup Instructions](#setup-instructions), then select **Development** as the version in the KefinTweaks plugin page.
+> **Switching from the original:** replace the script URL in JS Injector with the one from the [Setup Instructions](#setup-instructions), then select **Latest** as the version in the KefinTweaks plugin page.
 >
 > **Reporting a bug:** run `localStorage.setItem('kefinTweaksDebug', 'true')` in the browser console and reload to get the detailed logs.
 
@@ -110,15 +110,15 @@ Note: The Slideshow at the top of the Home Screen in the video below is from the
 
 ```javascript
 const script = document.createElement("script");
-script.src = `https://cdn.jsdelivr.net/gh/malte9799/KefinTweaks@main/kefinTweaks-plugin.js`;
+script.src = `https://cdn.jsdelivr.net/gh/malte9799/KefinTweaks@latest/kefinTweaks-plugin.js`;
 script.async = true;
 document.head.appendChild(script);
 ```
 
-If you are hosting the script yourself, replace the `https://cdn.jsdelivr.net/gh/malte9799/KefinTweaks@main/` with your hosted location + `/KefinTweaks/`. You should be able to include the scripts in your jellyfin-web folder and access it from `/web/KefinTweaks` if you like.
+If you are hosting the script yourself, replace the `https://cdn.jsdelivr.net/gh/malte9799/KefinTweaks@latest/` with your hosted location + `/KefinTweaks/`. You should be able to include the scripts in your jellyfin-web folder and access it from `/web/KefinTweaks` if you like.
 
 3. **Navigate to the Plugins page and click on KefinTweaks**
-4. **Choose the version `Development`, or specify a custom source if you are self hosting the scripts** (this fork has no release of its own yet, so `Latest` still delivers the unpatched v0.5.3)
+4. **Choose your preferred plugin version, or specify a custom source if you are self hosting the scripts**
 5. **Press Install! KefinTweaks will automatically load without refreshing the page**
 
 | KefinTweaks in 60 seconds |
