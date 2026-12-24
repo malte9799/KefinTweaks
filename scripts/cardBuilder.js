@@ -2880,14 +2880,16 @@
             borderStyle,
             imagePrimaryTag: freshItem.ImageTags?.Primary || null,
         });
-        const next = createCardElement(
-            freshItem,
-            overflowCard,
-            cardFormat,
-            freshItem.cardFooter || freshItem.CustomFooterText || null,
-            useParentCard,
-            borderStyle,
-        );
+        const next = oldCard._kefinLibraryCardArgs
+            ? buildModernLibraryCard(freshItem, ...oldCard._kefinLibraryCardArgs)
+            : createCardElement(
+                freshItem,
+                overflowCard,
+                cardFormat,
+                freshItem.cardFooter || freshItem.CustomFooterText || null,
+                useParentCard,
+                borderStyle,
+            );
         const index = oldCard.getAttribute('data-index');
         if (index != null) next.setAttribute('data-index', index);
 
@@ -3254,6 +3256,7 @@
         getItemMaterialIcon: getItemMaterialIcon,
         createLibraryButtonElement: createLibraryButtonElement,
         createListItemCard: createListItemCard,
+        buildModernLibraryCard: buildModernLibraryCard,
         createListItemContainer: createListItemContainer,
         /**
          * Main entry point function to build a Jellyfin card
@@ -5911,6 +5914,155 @@
         }
 
         return button;
+    }
+
+    const MODERN_CARD_ICONS = {
+        play_arrow: ['M8 5v14l11-7z', 'PlayArrowIcon'],
+        check: ['M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z', 'CheckIcon'],
+        favorite: ['m12 21.35-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z', 'FavoriteIcon'],
+        more_vert: ['M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2m0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2m0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2', 'MoreVertIcon']
+    };
+
+    /** Replace a font icon with the svg jellyfin-web 12 uses in its React cards. */
+    function useModernCardIcon(host, svgClass = '') {
+        const icon = host?.querySelector('.material-icons');
+        const name = Object.keys(MODERN_CARD_ICONS).find((key) => icon?.classList.contains(key));
+        if (!name) return;
+        icon.remove();
+        const svg = appendListSvg(host, ...MODERN_CARD_ICONS[name]);
+        if (svgClass) svg.setAttribute('class', `${svg.getAttribute('class')} ${svgClass}`);
+    }
+
+    /**
+     * Card for the grids of the Modern library pages, where it sits next to native React cards.
+     * Built like every other card, then rearranged into the markup of jellyfin-web 12
+     * (components/cardbuilder/Card). infiniteScroll.js holds the matching button styles.
+     * @param {'play'|'menu'|null} options.touchButton - Button the native view shows on touch layouts
+     */
+    function buildModernLibraryCard(item, cardFormat = null, cardDisplay = null, options = {}) {
+        const card = createCardElement(item, false, cardFormat, null, false, null, null, cardDisplay);
+        const scalable = card.querySelector('.cardScalable');
+        const image = scalable?.querySelector('.cardImageContainer');
+        if (!image || isTvLayout()) return card;
+
+        card.setAttribute('data-kefin-library-card', 'true');
+        card._kefinLibraryCardArgs = [cardFormat, cardDisplay, options];
+
+        // A folder opens as a list. Native links do the same.
+        const href = item.Type === 'Folder'
+            ? `#/list?parentId=${item.Id}&serverId=${ApiClient.serverId()}`
+            : image.getAttribute('href');
+        const createLink = () => {
+            const link = document.createElement('a');
+            link.setAttribute('href', href);
+            link.setAttribute('aria-label', item.Name || '');
+            return link;
+        };
+
+        // Image: div.cardContent > div.cardImageContainer. The image keeps the attributes that
+        // lazy loading and live sync read, and stays right behind its blurhash canvas.
+        const content = document.createElement('div');
+        const imageClasses = Array.from(image.classList);
+        const backgroundClasses = imageClasses.filter((name) => name.startsWith('defaultCardBackground'));
+        content.className = ['cardContent', ...backgroundClasses].join(' ');
+        const imageDiv = document.createElement('div');
+        imageDiv.className = imageClasses
+            .filter((name) => !['cardContent', 'itemAction', ...backgroundClasses].includes(name))
+            .join(' ');
+        ['data-src', 'data-blurhash', 'aria-label'].forEach((name) => {
+            if (image.hasAttribute(name)) imageDiv.setAttribute(name, image.getAttribute(name));
+        });
+
+        const indicators = document.createElement('div');
+        indicators.className = 'indicators';
+        const cardIndicators = image.querySelector('.cardIndicators') || document.createElement('div');
+        cardIndicators.className = 'cardIndicators';
+        const mediaSources = image.querySelector('.mediaSourceIndicator');
+        if (mediaSources) indicators.appendChild(mediaSources);
+        indicators.appendChild(cardIndicators);
+        cardIndicators.querySelector('.countIndicator')?.classList.add('unplayedItemCount');
+        useModernCardIcon(cardIndicators.querySelector('.playedIndicator'), 'indicatorIcon');
+        imageDiv.appendChild(indicators);
+        while (image.firstChild) imageDiv.appendChild(image.firstChild);
+
+        const blurhashCanvas = scalable.querySelector('.blurhash-canvas');
+        image.replaceWith(content);
+        if (blurhashCanvas) content.appendChild(blurhashCanvas);
+        content.appendChild(imageDiv);
+
+        const padder = scalable.querySelector('.cardPadder');
+        padder.classList.remove('lazy-hidden-children');
+        padder.querySelector('.cardImageIcon')?.remove();
+        scalable.querySelector('.cardBorder')?.remove();
+
+        const overlay = scalable.querySelector('.cardOverlayContainer');
+        if (overlay) {
+            const link = createLink();
+            link.className = 'cardImageContainer';
+            overlay.insertBefore(link, overlay.firstChild);
+            // The watchlist button is the same on native cards and keeps its font icon.
+            overlay.querySelectorAll('.cardOverlayButton:not(.watchlist-button)').forEach((button) => {
+                const isStateButton = button.hasAttribute('is');
+                useModernCardIcon(button);
+                button.classList.add('MuiIconButton-root', isStateButton ? 'MuiIconButton-sizeSmall' : 'MuiIconButton-sizeMedium');
+            });
+            // The web client keeps these classes up to date once the buttons are attached.
+            if (item.UserData?.Played) overlay.querySelector('[data-played]')?.classList.add('playstatebutton-played');
+            if (item.UserData?.IsFavorite) overlay.querySelector('[data-isfavorite]')?.classList.add('ratingbutton-withrating');
+        } else {
+            // Touch layouts have no hover overlay: a link covers the card and holds one button.
+            scalable.querySelector('.cardOverlayButton')?.remove();
+            const link = createLink();
+            link.style.cssText = 'position:absolute;top:0;left:0;bottom:0;right:0;user-select:none;border-radius:0.2em';
+            const group = document.createElement('div');
+            group.className = 'cardOverlayButton-br';
+            if (options.touchButton) {
+                const isMenu = options.touchButton === 'menu';
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'cardOverlayButton itemAction paper-icon-button-light MuiIconButton-root MuiIconButton-sizeMedium';
+                button.setAttribute('data-action', options.touchButton);
+                button.title = isMenu ? 'More' : 'Play';
+                appendListSvg(button, ...MODERN_CARD_ICONS[isMenu ? 'more_vert' : 'play_arrow']);
+                group.appendChild(button);
+            }
+            link.appendChild(group);
+            scalable.appendChild(link);
+        }
+
+        // Text lines are direct children of the card box, or of its footer with a card layout.
+        const textStack = card.querySelector('.cardTextStack');
+        if (textStack) {
+            textStack.querySelectorAll('bdi').forEach((bdi) => bdi.replaceWith(...bdi.childNodes));
+            const title = textStack.querySelector('.cardText-first');
+            if (title && item.Type === 'MusicAlbum') {
+                const artists = document.createElement('div');
+                artists.className = 'cardText cardTextCentered cardText-secondary';
+                (item.AlbumArtists || []).forEach((artist, index) => {
+                    if (index > 0) artists.appendChild(document.createTextNode(' / '));
+                    const link = document.createElement('a');
+                    link.className = 'itemAction textActionButton';
+                    link.setAttribute('href', `#/details?id=${artist.Id}&serverId=${ApiClient.serverId()}`);
+                    link.setAttribute('data-action', 'link');
+                    link.setAttribute('data-id', artist.Id);
+                    link.setAttribute('data-serverid', ApiClient.serverId());
+                    link.setAttribute('data-type', 'MusicArtist');
+                    link.setAttribute('data-isfolder', 'true');
+                    link.title = artist.Name;
+                    link.textContent = artist.Name;
+                    artists.appendChild(link);
+                });
+                title.after(artists);
+            }
+            // Native cards reserve the height of an empty line.
+            textStack.querySelectorAll('.cardText').forEach((line) => {
+                if (!line.textContent) line.textContent = '\u00A0';
+            });
+            title?.querySelector('a')?.setAttribute('href', href);
+            if (cardDisplay?.visualCardBox) textStack.className = 'cardFooter cardFooter-transparent';
+            else textStack.replaceWith(...textStack.childNodes);
+        }
+        return card;
     }
 
     /**
