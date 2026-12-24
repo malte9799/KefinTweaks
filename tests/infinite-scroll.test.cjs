@@ -469,16 +469,19 @@ test('a late response is dropped and does not unlock the next load', async () =>
     assert.deepEqual(f.appended(), [], 'a response for the previous library');
 });
 
-test('a failed load retries once at a time', async () => {
+test('scrolling does not start a second load while a retry is waiting', async () => {
     const f = await library();
     f.fail = true;
     await f.scroll();
-    await f.scroll();
-    await f.scroll();
-    assert.equal(f.requests.length, 1, 'scrolling does not start a second load before the retry');
-    f.fail = false;
     await f.cooldown();
     assert.equal(f.requests.length, 2);
+    // The second retry waits longer than the pause between two scroll triggers.
+    f.runTimers(1000);
+    await f.scroll();
+    assert.equal(f.requests.length, 2);
+    f.fail = false;
+    await f.cooldown();
+    assert.equal(f.requests.length, 3);
     assert.equal(f.appended().length, 100);
 });
 
@@ -521,7 +524,8 @@ const DISPLAY = { showTitle: true, showYear: true, visualCardBox: false };
 function cards(htmlClass) {
     const env = createWindow({ htmlClass });
     env.window.KefinTweaksConfig = { scripts: { watchlist: true } };
-    vm.runInContext(cardSource, env.window);
+    const source = cardSource.replace('buildModernLibraryCard: buildModernLibraryCard,', '$& liveSync: replaceVisibleCardWithFreshItem,');
+    vm.runInContext(source, env.window);
     return env.window.cardBuilder;
 }
 const outline = (node) => [node.tagName.toLowerCase(), ...String(node.className).split(' ').slice(0, 1)].filter(Boolean).join('.');
@@ -576,6 +580,16 @@ test('album cards name their artists between title and year', () => {
     const album = { Id: 'a', Name: 'Album', Type: 'MusicAlbum', IsFolder: true, ProductionYear: 1999, ImageTags: {}, BackdropImageTags: [], AlbumArtists: [{ Id: 'x', Name: 'X' }, { Id: 'y', Name: 'Y' }] };
     const card = cards().buildModernLibraryCard(album, 'square', DISPLAY);
     assert.deepEqual(card.querySelectorAll('.cardText').map((line) => line.textContent), ['Album', 'X / Y', '1999']);
+});
+
+test('a metadata update rebuilds a library card in the same structure', () => {
+    const builder = cards();
+    const card = builder.buildModernLibraryCard(MOVIE, 'portrait', DISPLAY, { touchButton: 'play' });
+    const parent = el('div', {}, card);
+    assert.equal(builder.liveSync(card, MOVIE), false, 'nothing changed');
+    assert.equal(builder.liveSync(card, { ...MOVIE, Name: 'New name' }), true);
+    assert.equal(parent.querySelector('.cardContent > .cardImageContainer').getAttribute('aria-label'), 'New name');
+    assert.equal(parent.children[0].getAttribute('data-kefin-library-card'), 'true');
 });
 
 test('buildCard keeps the markup that home and search use', () => {
