@@ -167,6 +167,21 @@
         return `${normalizedSkinName}-${normalizedAuthor}-${filename}`;
     }
 
+    /**
+     * Copy saved optional include entries as { key, enabled }, one per key.
+     * The first entry wins, as in skinManager's isOptionalIncludeEnabled().
+     */
+    function normalizeOptionalIncludes(entries) {
+        const byKey = new Map();
+        (Array.isArray(entries) ? entries : []).forEach(entry => {
+            // Legacy format: a plain key string means enabled
+            const key = typeof entry === 'string' ? entry : entry?.key;
+            if (!key || byKey.has(key)) return;
+            byKey.set(key, { key, enabled: typeof entry === 'string' || entry.enabled === true });
+        });
+        return [...byKey.values()];
+    }
+
     // Extract filename from URL
     function extractFilenameFromUrl(url) {
         if (!url) return '';
@@ -188,23 +203,11 @@
             optionalIncludes = defaultGlobalIncludes.map(include => ({ ...include }));
             
             const adminOptionalIncludes = config.optionalIncludes || [];
-            adminOptionalIncludes.forEach(adminEntry => {
-                if (typeof adminEntry === 'object' && adminEntry.key) {
-                    const keyParts = adminEntry.key.split('-');
-                    if (keyParts[0] === 'global' && keyParts.length >= 3) {
-                        const author = keyParts[1];
-                        const filename = keyParts.slice(2).join('-');
-                        
-                        const matchingInclude = optionalIncludes.find(inc => {
-                            const incAuthor = extractAuthorFromUrl(inc.url);
-                            const incFilename = extractFilenameFromUrl(inc.url);
-                            return incAuthor === author && incFilename === filename;
-                        });
-                        
-                        if (matchingInclude) {
-                            matchingInclude.enabled = adminEntry.enabled;
-                        }
-                    }
+            optionalIncludes.forEach(include => {
+                include.key = generateOptionalIncludeKey('global', extractAuthorFromUrl(include.url), include.url);
+                const adminEntry = adminOptionalIncludes.find(entry => entry.key === include.key);
+                if (adminEntry) {
+                    include.enabled = adminEntry.enabled;
                 }
             });
         } else {
@@ -303,7 +306,8 @@
             skins: mergedSkins,
             themes: config.themes || [],
             defaultSkin: config.defaultSkin || null,
-            optionalIncludes: config.optionalIncludes || []
+            // Own copy: holds unsaved changes until Save, dropped on the next open
+            optionalIncludes: normalizeOptionalIncludes(config.optionalIncludes)
         };
     }
 
@@ -531,41 +535,8 @@
             ERR('Error parsing themes JSON:', e);
         }
 
-        // Collect optional includes for the currently selected category only
-        const categorySelect = document.getElementById('optionalIncludesCategory');
-        const currentCategory = categorySelect ? categorySelect.value : 'global';
-        
-        // Get existing optional includes from config
-        const existingOptionalIncludes = (window.KefinTweaksConfig?.optionalIncludes || []).slice();
-        
-        // Collect only the optional includes for the current category
-        const currentCategoryOptionalIncludes = [];
-        document.querySelectorAll('.optionalIncludeCheckbox').forEach(checkbox => {
-            const category = checkbox.getAttribute('data-category');
-            const key = checkbox.getAttribute('data-key');
-            const enabled = checkbox.checked;
-            
-            // Only collect if it matches the current category
-            if (category === currentCategory) {
-                currentCategoryOptionalIncludes.push({
-                    key: key,
-                    enabled: enabled
-                });
-            }
-        });
-        
-        // Merge: remove existing entries for this category, then add new ones
-        const optionalIncludes = existingOptionalIncludes.filter(entry => {
-            if (typeof entry === 'object' && entry.key) {
-                const keyParts = entry.key.split('-');
-                const entryCategory = keyParts[0];
-                return entryCategory !== currentCategory;
-            }
-            return true;
-        });
-        
-        // Add the current category's optional includes
-        optionalIncludes.push(...currentCategoryOptionalIncludes);
+        // Pending entries of all categories, not only the visible one
+        const optionalIncludes = normalizeOptionalIncludes(currentLoadedConfig?.optionalIncludes);
 
         const existingSkins = window.KefinTweaksConfig?.skins;
         const existingNonEmpty = Array.isArray(existingSkins) && existingSkins.length > 0;
@@ -587,21 +558,25 @@
      * Attach event listeners
      */
     function attachListeners(modalInstance) {
-        // Optional includes category change
         const categorySelect = modalInstance.dialogContent.querySelector('#optionalIncludesCategory');
-        if (categorySelect) {
-            categorySelect.addEventListener('change', () => {
-                const category = categorySelect.value;
-                const editor = modalInstance.dialogContent.querySelector('#optionalIncludesEditor');
-                if (editor) {
-                    // Use saved config from window.KefinTweaksConfig to get the actual saved optionalIncludes
-                    // This ensures the UI reflects the saved state, not just what's currently visible
-                    const savedOptionalIncludes = window.KefinTweaksConfig?.optionalIncludes || [];
-                    const config = { optionalIncludes: savedOptionalIncludes };
-                    const mergedSkins = currentLoadedConfig ? currentLoadedConfig.skins : collectConfig().skins;
-                    editor.innerHTML = buildOptionalIncludesEditor(category, config, mergedSkins);
-                    attachListeners(modalInstance); // Re-attach listeners for new checkboxes
+        const editor = modalInstance.dialogContent.querySelector('#optionalIncludesEditor');
+        if (categorySelect && editor) {
+            // The editor element stays while its checkboxes are rebuilt, so one listener is enough
+            editor.addEventListener('change', (event) => {
+                const checkbox = event.target;
+                if (!checkbox.classList.contains('optionalIncludeCheckbox')) return;
+                const key = checkbox.getAttribute('data-key');
+                const pending = currentLoadedConfig.optionalIncludes;
+                const entry = pending.find(item => item.key === key);
+                if (entry) {
+                    entry.enabled = checkbox.checked;
+                } else {
+                    pending.push({ key, enabled: checkbox.checked });
                 }
+            });
+
+            categorySelect.addEventListener('change', () => {
+                editor.innerHTML = buildOptionalIncludesEditor(categorySelect.value, currentLoadedConfig, currentLoadedConfig.skins);
             });
         }
 

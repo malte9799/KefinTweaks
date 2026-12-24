@@ -903,12 +903,21 @@
 		<script>
 			(function () {
 				function getRoot() {
+					var own = window.KefinTweaksConfig || {};
+					var parent = {};
+					try {
+						if (window.parent && window.parent !== window) {
+							parent = window.parent.KefinTweaksConfig || {};
+						}
+					} catch (e) {
+						/* cross-origin parent */
+					}
+					// The symbolic root can still name the original repo; the resolved one is what is really loaded.
 					var raw =
-						(window.KefinTweaksConfig && window.KefinTweaksConfig.kefinTweaksRoot) ||
-						(window.parent &&
-							window.parent !== window &&
-							window.parent.KefinTweaksConfig &&
-							window.parent.KefinTweaksConfig.kefinTweaksRoot) ||
+						own.kefinTweaksRootResolved ||
+						parent.kefinTweaksRootResolved ||
+						own.kefinTweaksRoot ||
+						parent.kefinTweaksRoot ||
 						"";
 					if (!raw) {
 						try {

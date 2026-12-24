@@ -246,19 +246,16 @@
         miscInfoContainer.querySelectorAll('.kt-series-info').forEach(element => element.remove());
         miscInfoContainer.dataset.seriesInfo = 'true';
 
-        let childCount = item.ChildCount || 0;
-
-        // Seasons count (only show if more than 1 season)
-        if (childCount > 1) {
+        // Seasons count. ChildCount also counts Specials, so use the count that is shown.
+        if (seasonsCount > 0) {
             const seasonsDiv = document.createElement('div');
             seasonsDiv.className = 'mediaInfoItem kt-series-info';
-            seasonsDiv.textContent = `${seasonsCount} Seasons`;
+            seasonsDiv.textContent = `${seasonsCount} ${seasonsCount === 1 ? 'Season' : 'Seasons'}`;
             miscInfoContainer.appendChild(seasonsDiv);
         }
 
         // Episodes count
-        const RecursiveItemCount = item.RecursiveItemCount || 0;
-        if (RecursiveItemCount > 0) {
+        if (episodesCount > 0) {
             const episodesDiv = document.createElement('div');
             episodesDiv.className = 'mediaInfoItem kt-series-info';
             episodesDiv.textContent = `${episodesCount} ${episodesCount === 1 ? 'Episode' : 'Episodes'}`;
@@ -266,8 +263,8 @@
         }
 
         // End time - RunTimeTicks is for first episode, multiply by episode count for total
-        if (item.RunTimeTicks && item.RunTimeTicks > 0 && RecursiveItemCount > 0) {
-            const totalRuntimeTicks = item.RunTimeTicks * RecursiveItemCount;
+        if (item.RunTimeTicks && item.RunTimeTicks > 0 && episodesCount > 0) {
+            const totalRuntimeTicks = item.RunTimeTicks * episodesCount;
             const endTimeStr = formatEndTime(totalRuntimeTicks);
             if (endTimeStr) {
                 const endTimeDiv = document.createElement('div');
