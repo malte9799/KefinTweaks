@@ -68,6 +68,7 @@
         'recentlyReleased.episodes': 'dateCutoffs',
 
         'liveTv-recordings': 'normal',
+        'liveTv-latest-recordings': 'normal',
         'liveTv-timers': 'normal',
         'liveTv-browse': 'normal',
         'liveTv-on-now': 'normal',
