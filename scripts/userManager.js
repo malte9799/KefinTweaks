@@ -3,7 +3,7 @@
 (function () {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks UserManager]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks UserManager]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks UserManager]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks UserManager]', ...args);
 

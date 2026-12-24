@@ -4,7 +4,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks CustomMenuLinks Config]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks CustomMenuLinks Config]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks CustomMenuLinks Config]', ...args);
 
     const MODAL_ID = 'kefin-custommenulinks-config';

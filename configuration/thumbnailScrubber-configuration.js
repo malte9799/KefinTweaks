@@ -4,7 +4,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks ThumbnailScrubber Config]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks ThumbnailScrubber Config]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks ThumbnailScrubber Config]', ...args);
 
     const MODAL_ID = 'kefin-thumbnailscrubber-config';

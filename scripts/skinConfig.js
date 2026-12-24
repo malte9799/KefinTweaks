@@ -14,7 +14,7 @@
         const cfg = window.KefinTweaksConfig || {};
         // Prefer pinned tip (commit/tag); fall back to symbolic root (e.g. @latest)
         let root = String(cfg.kefinTweaksRootResolved || cfg.kefinTweaksRoot || '').trim();
-        if (!root) root = 'https://ranaldsgift.github.io/KefinTweaks/';
+        if (!root) root = 'https://cdn.jsdelivr.net/gh/malte9799/KefinTweaks@main/';
         if (root.charAt(root.length - 1) !== '/') root += '/';
         return root;
     }

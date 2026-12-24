@@ -4,7 +4,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks SeriesInfo Config]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks SeriesInfo Config]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks SeriesInfo Config]', ...args);
 
     const MODAL_ID = 'kefin-seriesinfo-config';

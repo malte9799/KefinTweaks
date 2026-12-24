@@ -3,7 +3,7 @@
 (function () {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks VersionPreferences Config]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks VersionPreferences Config]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks VersionPreferences Config]', ...args);
 
     const MODAL_ID = 'kefin-versionpreferences-config';

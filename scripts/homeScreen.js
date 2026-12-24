@@ -8,7 +8,7 @@
     'use strict';
     
     // Common logging function
-    const LOG = (...args) => console.log('[KefinTweaks HomeScreen]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks HomeScreen]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks HomeScreen]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks HomeScreen]', ...args);
     
@@ -1731,12 +1731,12 @@
             {
                 name: 'horror',
                 url: `${serverUrl}/Items?userId=${userId}&Genres=Horror&IncludeItemTypes=Movie&Recursive=true&SortBy=Random&Limit=200${fieldsParam}`,
-                viewMoreUrl: horrorGenreId ? `/web/#/list.html?genreId=${horrorGenreId}&serverId=${serverId}` : null
+                viewMoreUrl: horrorGenreId ? `#/list.html?genreId=${horrorGenreId}&serverId=${serverId}` : null
             },
             {
                 name: 'thriller',
                 url: `${serverUrl}/Items?userId=${userId}&Genres=Thriller&IncludeItemTypes=Movie&Recursive=true&SortBy=Random&Limit=200${fieldsParam}`,
-                viewMoreUrl: thrillerGenreId ? `/web/#/list.html?genreId=${thrillerGenreId}&serverId=${serverId}` : null
+                viewMoreUrl: thrillerGenreId ? `#/list.html?genreId=${thrillerGenreId}&serverId=${serverId}` : null
             }
         ];
         
@@ -4190,7 +4190,7 @@
                             config: sectionConfig,
                             data: selectedCollection,
                             items: limited,
-                            viewMoreUrl: `/web/#/collection.html?id=${selectedCollection.Id}`,
+                            viewMoreUrl: `#/collection.html?id=${selectedCollection.Id}`,
                             sortOrder: sortOrder,
                             sortOrderDirection: sortOrderDirection,
                             cardFormat: sectionConfig.cardFormat ?? discoveryConfig.defaultCardFormat ?? defaultCardFormat
@@ -4721,7 +4721,7 @@
             
             if (items.length === 0) return null;
             
-            const viewMoreUrl = `/web/#/list.html?genreId=${genre.Id}&serverId=${serverId}`;
+            const viewMoreUrl = `#/list.html?genreId=${genre.Id}&serverId=${serverId}`;
             
             return {
                 items: items,
@@ -4994,7 +4994,7 @@
                             collectionContainer = window.cardBuilder.renderCards(
                                 limitedCollectionItems,
                                 sectionName,
-                                sectionData.viewMoreUrl || `/web/#/collection.html?id=${sectionData.data.Id}`,
+                                sectionData.viewMoreUrl || `#/collection.html?id=${sectionData.data.Id}`,
                                 true,
                                 collectionCardFormat,
                                 collectionSortOrder,

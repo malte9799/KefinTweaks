@@ -3,7 +3,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks HomeScreen Migration]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks HomeScreen Migration]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks HomeScreen Migration]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks HomeScreen Migration]', ...args);
 

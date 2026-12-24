@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks MultiUserSession]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks MultiUserSession]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks MultiUserSession]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks MultiUserSession]', ...args);
 

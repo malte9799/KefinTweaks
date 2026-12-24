@@ -3,7 +3,7 @@
 (function () {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks SectionHelper]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks SectionHelper]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks SectionHelper]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks SectionHelper]', ...args);
 

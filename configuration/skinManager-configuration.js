@@ -4,7 +4,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks SkinManager Config]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks SkinManager Config]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks SkinManager Config]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks SkinManager Config]', ...args);
 
@@ -439,9 +439,7 @@
                                 const defaultSkinNames = new Set((window.KefinTweaksDefaultSkinsConfig?.skins || []).map(s => s.name));
                                 return !defaultSkinNames.has(s.name);
                             }).map(s => ({
-                                name: s.name,
-                                author: s.author,
-                                url: s.url,
+                                ...s,
                                 colorSchemes: s.colorSchemes || []
                             })), null, 2)}</textarea>
                         </div>

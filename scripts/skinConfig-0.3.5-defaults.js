@@ -11,7 +11,7 @@
     // ============================================================================
 
     const getKefinTweaksRoot = () => {
-        return window.KefinTweaksConfig?.kefinTweaksRoot || 'https://ranaldsgift.github.io/KefinTweaks/';
+        return window.KefinTweaksConfig?.kefinTweaksRoot || 'https://cdn.jsdelivr.net/gh/malte9799/KefinTweaks@main/';
     }
     
     const KEFIN_TWEAKS_LEGACY_SKIN_DEFAULTS = {

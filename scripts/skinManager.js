@@ -7,7 +7,7 @@
     'use strict';
     
     // Common logging function
-    const LOG = (...args) => console.log('[KefinTweaks SkinManager]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks SkinManager]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks SkinManager]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks SkinManager]', ...args);
     
@@ -1410,12 +1410,12 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
         dialog.appendChild(dialogContent);
         dialogContainer.appendChild(dialog);
         
-        // Position the popover
-        positionPopover(dialog, button);
-        
         // Add to document
         document.body.appendChild(backdrop);
         document.body.appendChild(dialogContainer);
+        
+        // Position the popover once it is in the document, so its size can be measured
+        positionPopover(dialog, button);
         
         // Set current values from localStorage
         const skinSelect = document.getElementById('selectSkinPopover');
@@ -2121,26 +2121,27 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
      * @param {Element} button - The button element
      */
     function positionPopover(popover, button) {
-        const rect = button.getBoundingClientRect();
-        const popoverRect = popover.getBoundingClientRect();
-        
-        // Position below the button, right-aligned using right property
-        let currentPos = rect.right - popoverRect.width;
-        let top = rect.bottom + 16; // Increased from 8 to 16 for more spacing
-        
-        // Adjust if popover would go off screen
-        if (currentPos < 8) {
-            currentPos = 8;
-        } else if (currentPos + popoverRect.width > window.innerWidth - 8) {
-            currentPos = window.innerWidth - popoverRect.width - 8;
+        const margin = 8;
+        // offsetWidth/Height ignore the scale of the opening animation
+        const width = popover.offsetWidth;
+        const height = popover.offsetHeight;
+        const rect = button?.getBoundingClientRect?.();
+        // A button without a layout box (hidden, or replaced since the click) has no usable position
+        const hasAnchor = !!rect && (rect.width > 0 || rect.height > 0);
+
+        // Below the button and right-aligned with it, or in the top right corner without one
+        let left = (hasAnchor ? rect.right : window.innerWidth - margin) - width;
+        let top = hasAnchor ? rect.bottom + 16 : 64;
+        if (hasAnchor && top + height > window.innerHeight - margin) {
+            top = rect.top - height - margin;
         }
-        
-        if (top + popoverRect.height > window.innerHeight - 8) {
-            // Position above if no room below
-            top = rect.top - popoverRect.height - 8;
-        }
-        
-        popover.style.right = `calc(100% - ${currentPos}px - 50px)`;
+
+        left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
+        top = Math.max(margin, Math.min(top, window.innerHeight - height - margin));
+
+        popover.style.margin = '0';
+        popover.style.right = 'auto';
+        popover.style.left = `${left}px`;
         popover.style.top = `${top}px`;
     }
     

@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks Loader]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks Loader]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks Loader]', ...args);
 
     const KEFIN_INJECTOR_ENTRY_NAME = 'KefinTweaks-injector';
@@ -1021,7 +1021,7 @@
     }
 
     function isOfficialJsDelivrKefinRoot(root) {
-        return /cdn\.jsdelivr\.net\/gh\/ranaldsgift\/KefinTweaks@/i.test(String(root || ''));
+        return /cdn\.jsdelivr\.net\/gh\/(?:ranaldsgift|malte9799)\/KefinTweaks@/i.test(String(root || ''));
     }
 
     /**

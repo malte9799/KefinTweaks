@@ -14,7 +14,7 @@ In the Custom Tabs plugin, add a new tab with the following HTML content:
     'use strict';
     
     // Common logging function
-    const LOG = (...args) => console.log('[KefinTweaks Watchlist]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks Watchlist]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks Watchlist]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks Watchlist]', ...args);
     

@@ -9,7 +9,7 @@
 (function() {
     'use strict';
     
-    const LOG = (...args) => console.log('[KefinTweaks RemoveContinue]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks RemoveContinue]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks RemoveContinue]', ...args);
     const ERROR = (...args) => console.error('[KefinTweaks RemoveContinue]', ...args);
     

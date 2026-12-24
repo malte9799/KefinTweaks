@@ -4,7 +4,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks Search Config]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks Search Config]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks Search Config]', ...args);
 
     const MODAL_ID = 'kefin-search-config';

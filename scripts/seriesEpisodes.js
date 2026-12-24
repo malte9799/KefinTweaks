@@ -5,7 +5,7 @@
 (function() {
     'use strict';
 
-    const LOG = (...args) => console.log('[KefinTweaks SeriesEpisodes]', ...args);
+    const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks SeriesEpisodes]', ...args);
     const WARN = (...args) => console.warn('[KefinTweaks SeriesEpisodes]', ...args);
     const ERR = (...args) => console.error('[KefinTweaks SeriesEpisodes]', ...args);
 
@@ -111,7 +111,7 @@
         const apiClient = window.ApiClient;
         const serverId = apiClient.serverId();
         const sid = seasonId(season);
-        return `/web/#/details?id=${sid}&serverId=${serverId}`;
+        return `#/details?id=${sid}&serverId=${serverId}`;
     }
 
     async function buildSeriesEpisodesSection(seriesId, seasons, initialSeason, onMultiQueryChange) {

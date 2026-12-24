@@ -5,6 +5,9 @@
 (function () {
     'use strict';
 
+    // Info-level output is off unless localStorage.kefinTweaksDebug is 'true'
+    const DEBUG_LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log(...args);
+
     // Global toggle for progressive section fade-in.
     // Developers can set this to false to disable the behavior.
     const FADE_IN_SECTIONS = true;
@@ -2615,11 +2618,11 @@
             applyUserDataEntriesToCards(entries, userId);
         });
         cardUserDataListenerStarted = true;
-        console.log('[KefinTweaks CardBuilder] Listening for UserDataChanged to sync card resume attributes');
+        globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks CardBuilder] Listening for UserDataChanged to sync card resume attributes');
     }
 
     function liveSyncLog(...args) {
-        console.log('[KefinTweaks CardBuilder][LiveSync]', ...args);
+        globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks CardBuilder][LiveSync]', ...args);
     }
 
     function liveSyncWarn(...args) {
@@ -3392,7 +3395,7 @@
                 const section = await sectionPromise;
                 const sectionPromiseEndTime = performance.now();
                 const sectionPromiseDuration = sectionPromiseEndTime - sectionPromiseStartTime;
-                console.log(`Section promise initialization time: ${sectionPromiseDuration.toFixed(2)}ms`);
+                DEBUG_LOG(`Section promise initialization time: ${sectionPromiseDuration.toFixed(2)}ms`);
 
                 if (!section) continue;
 
@@ -3402,7 +3405,7 @@
 
                 // Skip if the section is not enabled
                 if (!sectionConfig.enabled) {
-                    console.log(`[KefinTweaks CardBuilder] Section ${sectionConfig.id} is not enabled, skipping...`);
+                    DEBUG_LOG(`[KefinTweaks CardBuilder] Section ${sectionConfig.id} is not enabled, skipping...`);
                     continue;
                 }
 
@@ -3412,7 +3415,7 @@
                         ? CSS.escape(String(sectionConfig.id))
                         : String(sectionConfig.id).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
                 if (container.querySelector(`[data-section-id="${sectionIdAttr}"]`)) {
-                    console.log(`[KefinTweaks CardBuilder] Section ${sectionConfig.id} already exists in the container, skipping...`);
+                    DEBUG_LOG(`[KefinTweaks CardBuilder] Section ${sectionConfig.id} already exists in the container, skipping...`);
                     continue;
                 }
 
@@ -3481,7 +3484,7 @@
                     fragment.appendChild(content);
                     const sectionEndTime = performance.now();
                     const sectionDuration = sectionEndTime - sectionStartTime;
-                    console.log(`Section ${sectionConfig.id} progressive initialization time: ${sectionDuration.toFixed(2)}ms`);
+                    DEBUG_LOG(`Section ${sectionConfig.id} progressive initialization time: ${sectionDuration.toFixed(2)}ms`);
                     continue;
                 }
 
@@ -3526,7 +3529,7 @@
                 fragment.appendChild(sectionElement);
                 const sectionEndTime = performance.now();
                 const sectionDuration = sectionEndTime - sectionStartTime;
-                console.log(`Section ${sectionConfig.id} progressive initialization time: ${sectionDuration.toFixed(2)}ms`);
+                DEBUG_LOG(`Section ${sectionConfig.id} progressive initialization time: ${sectionDuration.toFixed(2)}ms`);
             }
 
             // Wait for the container to have the class specified in waitForContainerClass with a timeout of 10 seconds
@@ -3534,7 +3537,7 @@
             // Finally when the container has the class specified in waitForContainerClass, we can move the pre-rendered sections into the container
             if (waitForContainerClass && !container.classList.contains(waitForContainerClass)) {
                 // Wait for the container to have the class specified in waitForContainerClass with a timeout of 10 seconds
-                console.log(`Waiting for container to have class ${waitForContainerClass}...`);
+                DEBUG_LOG(`Waiting for container to have class ${waitForContainerClass}...`);
                 const maxAttempts = 100;
                 let attempts = 0;
                 while (!container.classList.contains(waitForContainerClass) && attempts < maxAttempts) {
@@ -3545,7 +3548,7 @@
                     }
                 }
                 if (!container.classList.contains(waitForContainerClass)) {
-                    console.log(`Container did not have class ${waitForContainerClass} after ${maxAttempts} attempts, continuing...`);
+                    DEBUG_LOG(`Container did not have class ${waitForContainerClass} after ${maxAttempts} attempts, continuing...`);
                 }
             }
 
@@ -3596,11 +3599,11 @@
 
                 const sectionEndTime = performance.now();
                 const sectionDuration = sectionEndTime - sectionStartTime;
-                console.log(`Section ${index} progressive initialization time: ${sectionDuration.toFixed(2)}ms`);
+                DEBUG_LOG(`Section ${index} progressive initialization time: ${sectionDuration.toFixed(2)}ms`);
             }
             const renderProgressiveSectionsEndTime = performance.now();
             const renderProgressiveSectionsDuration = renderProgressiveSectionsEndTime - renderProgressiveSectionsStartTime;
-            console.log(`Render progressive sections initialization time: ${renderProgressiveSectionsDuration.toFixed(2)}ms`);
+            DEBUG_LOG(`Render progressive sections initialization time: ${renderProgressiveSectionsDuration.toFixed(2)}ms`);
         },
 
         /**
@@ -3720,7 +3723,7 @@
             sortOrder = null,
             sortOrderDirection = 'Ascending',
         ) {
-            const LOG = (...args) => console.log('[KefinTweaks CardBuilder]', ...args);
+            const LOG = (...args) => globalThis.localStorage?.getItem('kefinTweaksDebug') === 'true' && console.log('[KefinTweaks CardBuilder]', ...args);
 
             if (!itemIds || itemIds.length === 0) {
                 LOG(`No item IDs provided for section: ${title}`);
@@ -8334,6 +8337,8 @@
 
     function getCurrentPosition(scroller) {
         if (!scroller) return 0;
+        // Native (scrollX) scrollers move with scrollLeft, not the slidee transform
+        if (scroller.classList.contains('scrollX')) return scroller.scrollLeft || 0;
         const metrics = getScrollerMetrics(scroller);
         if (metrics && Number.isFinite(metrics.scrollX)) return metrics.scrollX;
         return 0;
@@ -8600,6 +8605,10 @@
 
         function setPosition(newPosition, options) {
             const opts = options || {};
+            if (scroller.classList.contains('scrollX')) {
+                setScrollerPosition(scroller, newPosition, !!opts.animate);
+                return getScrollerPosition(scroller);
+            }
             const slidee = getScrollSlidee(scroller);
             const clampedPosition = setSlideePosition(scroller, newPosition, {
                 animate: !!opts.animate,
@@ -8957,6 +8966,19 @@
                 },
                 { passive: false },
             );
+        }
+
+        if (scroller.classList.contains('scrollX')) {
+            // Native scrollers move by swipe and smooth scrollTo, so refresh the arrows as they scroll
+            let scrollRafId = null;
+            scroller.addEventListener('scroll', () => {
+                if (scrollRafId != null) return;
+                scrollRafId = requestAnimationFrame(() => {
+                    scrollRafId = null;
+                    const section = scroller.closest('.emby-scroller-container');
+                    if (section) applyScrollButtonState(section);
+                });
+            }, { passive: true });
         }
 
         return scrollButtons;
@@ -10337,13 +10359,60 @@
         }
     }
 
+    /** Bring a cached card's watched check, unwatched count and watched button in line with fresh UserData. */
+    function patchCardPlayedState(card, item) {
+        const userData = item?.UserData;
+        if (!userData) return;
+        const played = userData.Played === true;
+
+        const indicators = card.querySelector('.cardIndicators');
+        if (indicators) {
+            const playedIndicator = indicators.querySelector('.playedIndicator');
+            if (played && !playedIndicator) {
+                const indicator = document.createElement('div');
+                indicator.className = 'playedIndicator indicator';
+                const icon = document.createElement('span');
+                icon.className = 'material-icons indicatorIcon check';
+                icon.setAttribute('aria-hidden', 'true');
+                indicator.appendChild(icon);
+                indicators.appendChild(indicator);
+            } else if (!played && playedIndicator) {
+                playedIndicator.remove();
+            }
+
+            const unplayed = userData.UnplayedItemCount > 0 ? String(userData.UnplayedItemCount) : '';
+            const countIndicator = indicators.querySelector('.countIndicator.indicator');
+            if (!unplayed) {
+                countIndicator?.remove();
+            } else if (countIndicator) {
+                if (countIndicator.textContent !== unplayed) countIndicator.textContent = unplayed;
+            } else {
+                const indicator = document.createElement('div');
+                indicator.className = 'countIndicator indicator';
+                indicator.textContent = unplayed;
+                indicators.insertBefore(indicator, indicators.firstChild);
+            }
+        }
+
+        const button = card.querySelector('[is="emby-playstatebutton"]');
+        if (button && button.getAttribute('data-played') !== String(played)) {
+            button.setAttribute('data-played', String(played));
+            const icon = button.querySelector('.material-icons');
+            icon?.classList.toggle('playstatebutton-icon-played', played);
+            icon?.classList.toggle('playstatebutton-icon-unplayed', !played);
+        }
+    }
+
     function patchCardsUserData(sectionElement, items) {
         items.forEach((item) => {
             if (!item?.Id) return;
             updateCardResumeAttributes(item.Id, item.UserData || {});
             const escapedId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(item.Id) : String(item.Id).replace(/["\\]/g, '\\$&');
             const card = sectionElement.querySelector(`.itemsContainer > .card[data-id="${escapedId}"]`);
-            if (card) patchCardProgressBar(card, item);
+            if (card) {
+                patchCardProgressBar(card, item);
+                patchCardPlayedState(card, item);
+            }
         });
     }
 
@@ -10503,7 +10572,7 @@
     }
 
     function reconcileRowItems(sectionElement, items, sectionConfig, onComplete) {
-		console.log(`[KefinTweaks CardBuilder] Reconciling row items for section: ${sectionConfig.name} with ${items.length} items`);
+		DEBUG_LOG(`[KefinTweaks CardBuilder] Reconciling row items for section: ${sectionConfig.name} with ${items.length} items`);
         const itemsContainer = sectionElement.querySelector('.itemsContainer');
         const scroller = sectionElement.querySelector('.emby-scroller');
         if (!itemsContainer) return false;
@@ -11217,7 +11286,7 @@
         if (!sectionElement || !sectionEnhancePending.has(sectionElement)) return;
 
         const sectionId = sectionElement.getAttribute('data-section-id');
-        console.log('[KefinTweaks CardBuilder] observeSectionForEnhance', {
+        DEBUG_LOG('[KefinTweaks CardBuilder] observeSectionForEnhance', {
             sectionId,
                 hasObserver: !!sectionEnhanceObserver,
             pendingCount: sectionEnhancePending.has(sectionElement) ? 1 : 0,
@@ -11359,5 +11428,5 @@
     // Expose the cardBuilder to the global window object
     window.cardBuilder = cardBuilder;
 
-    console.log('[KefinTweaks CardBuilder] Module loaded and available at window.cardBuilder');
+    DEBUG_LOG('[KefinTweaks CardBuilder] Module loaded and available at window.cardBuilder');
 })();
