@@ -111,7 +111,7 @@
         const apiClient = window.ApiClient;
         const serverId = apiClient.serverId();
         const sid = seasonId(season);
-        return `/web/#/details?id=${sid}&serverId=${serverId}`;
+        return `#/details?id=${sid}&serverId=${serverId}`;
     }
 
     async function buildSeriesEpisodesSection(seriesId, seasons, initialSeason, onMultiQueryChange) {

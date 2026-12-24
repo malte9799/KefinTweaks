@@ -771,7 +771,7 @@
                     `;
                     card.addEventListener('click', () => {
                         console.log('Navigating to item:', itemId);
-                        window.location.href = `/web/index.html#!/details?id=${itemId}`;
+                        window.location.hash = `#/details?id=${itemId}`;
                         overlay.style.display = 'none';
                     });
 
