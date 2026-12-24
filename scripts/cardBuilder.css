@@ -1880,6 +1880,20 @@ html.layout-tv .emby-scroller-container[data-card-format="Button"] .itemsContain
 	transform: translateY(-50%) translateX(-50%) !important;
 }
 
+/* Set by fitSpotlightTagline when the centred tagline would reach the button row */
+.spotlight-section:not(.hide) > .spotlight-banner-container .spotlight-tagline[data-fit="beside-buttons"] {
+	left: var(--spotlight-tagline-start) !important;
+	box-sizing: border-box;
+	max-width: min(var(--spotlight-tagline-space), 700px);
+	transform: none !important;
+}
+.spotlight-section[data-size="normal"][data-layout="Border"]:not(.hide) > .spotlight-banner-container .spotlight-tagline[data-fit="beside-buttons"] {
+	transform: translateY(-50%) !important;
+}
+.spotlight-section:not(.hide) > .spotlight-banner-container .spotlight-tagline[data-fit="hidden"] {
+	visibility: hidden !important;
+}
+
 /* Size full: modern stream-site metadata styles */
 .spotlight-section[data-size="full"] .metadata-container {
 	gap: 10px;
@@ -2316,6 +2330,53 @@ html.layout-tv .emby-scroller-container[data-card-format="Button"] .itemsContain
 
 .layout-mobile .spotlight-buttons-section {
 	justify-self: center;
+}
+
+/* Phones in landscape: a share of the low viewport leaves no height for the logo between title chip and buttons */
+@media (orientation: landscape) and (max-height: 500px) {
+	.layout-mobile .spotlight-section[data-layout][data-size="normal"] .spotlight-banner-container {
+		height: max(60vh, 230px);
+	}
+
+	.layout-mobile .spotlight-section[data-layout][data-size="large"] .spotlight-banner-container {
+		height: max(72vh, 260px);
+	}
+
+	.layout-mobile .spotlight-section[data-layout][data-size="full"] .spotlight-banner-container {
+		height: max(85vh, 280px) !important;
+	}
+
+	.layout-mobile .spotlight-section[data-layout] .spotlight-overlay {
+		padding: 3.5rem 1rem 0.75rem !important;
+		gap: 0.5rem;
+	}
+
+	.layout-mobile .spotlight-section[data-layout][data-size] .spotlight-buttons-section {
+		align-self: center;
+		flex-shrink: 0;
+		margin-top: 0;
+	}
+
+	.layout-mobile .spotlight-section[data-layout][data-size] .spotlight-logo-section {
+		align-self: center;
+	}
+
+	.layout-mobile .spotlight-section[data-layout="Border"][data-size] .spotlight-header-container {
+		top: 15px;
+	}
+
+	/* Borderless reaches under the app header and the next section; give back most of that overlap */
+	.layout-mobile .spotlight-section[data-layout="Borderless"] {
+		margin-bottom: -2rem;
+	}
+
+	.layout-mobile .spotlight-section[data-layout="Borderless"][data-size] .spotlight-banner-container {
+		height: max(85vh, 330px) !important;
+	}
+
+	.layout-mobile .spotlight-section[data-layout="Borderless"] .spotlight-overlay {
+		padding: 7.5rem 1rem 3rem !important;
+	}
 }
 
 .emby-scroller-container[data-card-format="Button"] .cardScalable {

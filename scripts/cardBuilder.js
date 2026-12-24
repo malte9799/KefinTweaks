@@ -871,10 +871,25 @@
         return count;
     }
 
+    /**
+     * Keys that identify the same title across libraries. The raw ID is not enough: TMDB numbers movies
+     * and series independently, providers reuse each other's numbers, and episodes of a season can share an ID.
+     */
     function getProviderKeys(item) {
         const ids = item?.ProviderIds;
         if (!ids) return [];
-        return [ids.Imdb, ids.Tmdb, ids.Tvdb].filter(Boolean);
+        const type = item.Type || '';
+        let position = '';
+        if (type === 'Episode') {
+            position = `S${item.ParentIndexNumber ?? ''}E${item.IndexNumber ?? ''}`;
+            // Without a complete number the name is the only thing telling two episodes apart
+            if (item.ParentIndexNumber == null || item.IndexNumber == null) position += `:${item.Name || ''}`;
+        } else if (type === 'Season') {
+            position = `S${item.IndexNumber ?? ''}`;
+        }
+        return ['Imdb', 'Tmdb', 'Tvdb']
+            .filter((provider) => ids[provider])
+            .map((provider) => [type, position, provider, ids[provider]].join('|'));
     }
 
     function deduplicateItems(items) {
@@ -915,6 +930,11 @@
         }
 
         return deduplicated;
+    }
+
+    /** The episode list of a series page shows every episode, so it is never deduplicated. */
+    function deduplicateSectionItems(sectionConfig, items) {
+        return sectionConfig?.type === 'series-episodes' ? items : deduplicateItems(items);
     }
 
     /**
@@ -1035,7 +1055,7 @@
             processed = processed.slice(0, limit);
         }
 
-        return deduplicateItems(processed);
+        return deduplicateSectionItems(sectionConfig, processed);
     }
 
     function postProcessItemsByQuery(sectionConfig, queryResults) {
@@ -1174,9 +1194,61 @@
         }
 
         // Deduplicate items based on ProviderIds. Look for match imdb, tmdb or tvdb ids
-        processed = deduplicateItems(processed);
+        processed = deduplicateSectionItems(sectionConfig, processed);
 
         return processed;
+    }
+
+    /**
+     * True when the order of a query's result carries meaning (Next Up, Continue Watching, Similar,
+     * manual collection / playlist order, ...) and a section-level sort must not replace it.
+     */
+    function isServerOrderedQuery(query) {
+        const path = String(query?.path || '').split('?')[0].replace(/\/+$/, '');
+        if (/\/(NextUp|Resume|Similar|Upcoming|Latest)$/i.test(path) || /^\/Playlists\/[^/]+\/Items$/i.test(path)) return true;
+
+        const queryOptions = query?.queryOptions || {};
+        const parentType = query?._parentItemType || queryOptions._parentItemType;
+        const querySort = String(queryOptions.SortBy || '').trim();
+        return (parentType === 'Collection' || parentType === 'Playlist') && (!querySort || querySort === 'Default');
+    }
+
+    /**
+     * Apply the section's own itemLimit / sortBy / limitBeforeSort to the processed items of one query.
+     * Runs after the query's sort, so limitBeforeSort keeps the top items of that order.
+     * @param {Object} sectionConfig
+     * @param {Array} items - Result of postProcessItems
+     * @param {Object} [query] - The loaded query (differs from queries[0] with a query picker)
+     * @param {Array} [previousItems] - Items already shown; keeps a random pick stable on background refresh
+     * @returns {Array}
+     */
+    function applySingleQuerySectionRules(sectionConfig, items, query = sectionConfig?.queries?.[0], previousItems = null) {
+        // Configured item ids are put into their order after post-processing; limiting here would drop the wrong ones
+        if (!Array.isArray(items) || query?.queryOptions?.Ids) return items;
+
+        const limit = Number(sectionConfig?.itemLimit) > 0 ? Number(sectionConfig.itemLimit) : 0;
+        const sortBy = isServerOrderedQuery(query) ? '' : String(sectionConfig?.sortBy || '').trim();
+        if (!limit && !sortBy) return items;
+
+        if (sortBy === 'Random' && previousItems?.length) {
+            const rank = new Map(previousItems.map((item, index) => [item?.Id, index]));
+            const pool = limit && sectionConfig.limitBeforeSort === true ? items.slice(0, limit) : items;
+            const kept = pool.filter((item) => rank.has(item?.Id)).sort((a, b) => rank.get(a.Id) - rank.get(b.Id));
+            const ordered = kept.concat(shuffle(pool.filter((item) => !rank.has(item?.Id))));
+            return limit ? ordered.slice(0, limit) : ordered;
+        }
+
+        return sortAndLimitItems(items, {
+            sortBy,
+            sortOrder: sectionConfig.sortOrder,
+            limit,
+            limitBeforeSort: sectionConfig.limitBeforeSort,
+            handleAllSortingOptions: true
+        });
+    }
+
+    function postProcessSingleQueryItems(sectionConfig, itemsData, query) {
+        return applySingleQuerySectionRules(sectionConfig, postProcessItems(sectionConfig, itemsData), query);
     }
 
     function childCountSortValue(item) {
@@ -1551,10 +1623,10 @@
 
                 if (qr._refreshPromise) {
                     const fresh = await qr._refreshPromise;
-                    return postProcessItems(sectionConfig, extractItemsFromQueryPayload(fresh));
+                    return postProcessSingleQueryItems(sectionConfig, extractItemsFromQueryPayload(fresh), queriesToLoad[0]);
                 }
 
-                return postProcessItems(sectionConfig, extractItemsFromQueryPayload(raw));
+                return postProcessSingleQueryItems(sectionConfig, extractItemsFromQueryPayload(raw), queriesToLoad[0]);
             }
             return [];
         };
@@ -1573,7 +1645,7 @@
 
         if (results.length === 1) {
             const qr = results[0];
-            const syncItems = postProcessItems(sectionConfig, extractItemsFromQueryPayload(qr?.data));
+            const syncItems = postProcessSingleQueryItems(sectionConfig, extractItemsFromQueryPayload(qr?.data), queriesToLoad[0]);
             // Strict: only paint when apiHelper reported a non-stale cache hit with a payload.
             const canPaintCached = qr?.isStale === false && qr?.data != null;
             return {
@@ -1658,7 +1730,7 @@
             // Single query result
             const data = results[0].data || results[0];
             const items = data?.Items || data || [];
-            return postProcessItems(sectionConfig, items);
+            return postProcessSingleQueryItems(sectionConfig, items, queriesToLoad[0]);
         }
 
         return [];
@@ -3155,6 +3227,7 @@
          */
         postProcessItems: postProcessItems,
         postProcessItemsByQuery: postProcessItemsByQuery,
+        applySingleQuerySectionRules: applySingleQuerySectionRules,
         getQueryDisplayName: getQueryDisplayName,
         resolveActiveQueryIndex: resolveActiveQueryIndex,
         resolveQueriesToLoad: resolveQueriesToLoad,
@@ -5900,6 +5973,67 @@
         return { layout, size, tileCount };
     }
 
+    const SPOTLIGHT_TAGLINE_GAP = 24;
+    const SPOTLIGHT_TAGLINE_MIN_WIDTH = 200;
+
+    /**
+     * The tagline is centred over the banner at the height of the button row. When it would reach the
+     * buttons, rating or metadata it starts to the right of them, and it is hidden when no room is left.
+     * @param {HTMLElement} slide - .spotlight-item
+     */
+    function fitSpotlightTagline(slide) {
+        const tagline = slide.querySelector('.spotlight-tagline');
+        if (!tagline) return;
+
+        // Measure from the natural, centred position
+        delete tagline.dataset.fit;
+
+        const slideRect = slide.getBoundingClientRect();
+        const measure = (selector) => Array.from(slide.querySelectorAll(selector), (el) => el.getBoundingClientRect())
+            .filter((rect) => rect.width > 0 && rect.height > 0);
+        const obstacles = measure('.spotlight-metadata-row > *, .spotlight-overview');
+        // The button row counts as one box, measured by its elements: they can be wider than their container
+        const buttons = measure('.spotlight-buttons-container > *');
+        if (buttons.length) {
+            obstacles.push({
+                top: Math.min(...buttons.map((rect) => rect.top)),
+                bottom: Math.max(...buttons.map((rect) => rect.bottom)),
+                right: Math.max(...buttons.map((rect) => rect.right))
+            });
+        }
+
+        // Moving can wrap the text to a second line, which may reach the row above
+        for (let pass = 0; pass < 3; pass++) {
+            const rect = tagline.getBoundingClientRect();
+            if (!rect.width) return;
+            const blockedUntil = Math.max(
+                ...obstacles
+                    .filter((other) => other.top < rect.bottom && other.bottom > rect.top)
+                    .map((other) => other.right + SPOTLIGHT_TAGLINE_GAP)
+            );
+            if (rect.left >= blockedUntil - 0.5) return;
+
+            const start = blockedUntil - slideRect.left;
+            const available = slideRect.width - start - SPOTLIGHT_TAGLINE_GAP;
+            if (available < SPOTLIGHT_TAGLINE_MIN_WIDTH) break;
+            tagline.style.setProperty('--spotlight-tagline-start', `${start}px`);
+            tagline.style.setProperty('--spotlight-tagline-space', `${available}px`);
+            tagline.dataset.fit = 'beside-buttons';
+        }
+        tagline.dataset.fit = 'hidden';
+    }
+
+    /** Fires when the slide becomes visible, the window changes, or fonts change the size of the buttons. */
+    function observeSpotlightTagline(slide) {
+        const buttons = slide.querySelector('.spotlight-buttons-container');
+        if (!buttons || !slide.querySelector('.spotlight-tagline') || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => fitSpotlightTagline(slide));
+        observer.observe(slide);
+        observer.observe(buttons);
+        // A row that is already wider than its container does not resize with its buttons
+        Array.from(buttons.children).forEach((button) => observer.observe(button));
+    }
+
     /**
      * Creates a Netflix-style slim banner carousel (spotlight)
      * @param {Array} itemsInput - Array of Jellyfin item objects
@@ -6780,6 +6914,7 @@
                 taglineContainer.className = 'spotlight-tagline headerTabs sectionTabs';
                 taglineContainer.appendChild(taglineEl);
                 itemDiv.appendChild(taglineContainer);
+                observeSpotlightTagline(itemDiv);
             }
 
             // ClearArt image (bottom right corner, if enabled and available)

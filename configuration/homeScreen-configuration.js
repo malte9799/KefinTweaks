@@ -895,7 +895,7 @@
         const libraries = await window.dataHelper.getLibraries();
         const library = (libraries || []).find(l => l?.Id === libId);
         if (!library) return null;
-        const isJellyfin12 = await window.KefinTweaks?.getJellyfinMajorVersion?.();
+        const isJellyfin12 = Number(await window.KefinTweaks?.getJellyfinMajorVersion?.()) >= 12;
         return buildRecentlyAddedSection(library, isJellyfin12);
     }
 
@@ -928,7 +928,7 @@
             let updatedGroups = groups.map(g => ({ ...g, sections: Array.isArray(g.sections) ? [...g.sections] : [] }));
             let hasChanges = false;
 
-            const isJellyfin12 = await window.KefinTweaks.getJellyfinMajorVersion();
+            const isJellyfin12 = Number(await window.KefinTweaks.getJellyfinMajorVersion()) >= 12;
 
             if (filteredLibraries.length > 0) {
                 const libraryTemplates = [

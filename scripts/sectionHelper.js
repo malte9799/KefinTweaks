@@ -391,12 +391,17 @@
 
         scheduleViewMoreUrl(sectionConfig);
 
-        const postProcess = (cfg, items) => {
+        const postProcess = (cfg, items, previousItems) => {
             let postProcessedItems = items;
             if (window.cardBuilder.postProcessItems) {
                 postProcessedItems = window.cardBuilder.postProcessItems(cfg, items);
             }
             postProcessedItems = applyExcludeItemIdFilter(cfg, postProcessedItems);
+            if (window.cardBuilder.applySingleQuerySectionRules) {
+                postProcessedItems = window.cardBuilder.applySingleQuerySectionRules(
+                    cfg, postProcessedItems, queriesToLoad[0], previousItems
+                );
+            }
             return sortItemsByConfiguredIds(cfg, postProcessedItems);
         };
 
@@ -494,13 +499,15 @@
                         ? await queryResult.ensureData()
                         : await queryResult.dataPromise;
 
+                    const processed = postProcess(sectionConfig, raw);
+
                     if (queryResult._refreshPromise) {
                         result.refreshPromise = queryResult._refreshPromise.then((fresh) =>
-                            postProcess(sectionConfig, fresh)
+                            postProcess(sectionConfig, fresh, processed)
                         );
                     }
 
-                    return postProcess(sectionConfig, raw);
+                    return processed;
                 })();
             }
             return mappedDataPromise;
@@ -601,12 +608,12 @@
 
 
         if (id === 'upcoming' || id === 'recentlyReleased.episodes') {
-            const isJellyfin12 = await window.KefinTweaks.getJellyfinMajorVersion();
+            const majorVersion = await window.KefinTweaks.getJellyfinMajorVersion();
 
-            if (isJellyfin12) {
+            if (Number(majorVersion) >= 12) {
                 const libraries = await window.dataHelper.getLibraries();
-                const tvLibraries = libraries.filter(library => library.CollectionType === 'tvshows');
-                if (tvLibraries.length > 1) {
+                const tvLibraries = (libraries || []).filter(library => library.CollectionType === 'tvshows');
+                if (tvLibraries.length !== 1) {
                     return null;
                 }
                 const parentId = tvLibraries[0].Id;
