@@ -29,7 +29,7 @@
             sortBy: 'SortName,ProductionYear'
         },
         'music.html': {
-            includeItemTypes: 'Music',
+            includeItemTypes: 'MusicAlbum',
             context: 'music',
             sortBy: 'SortName,ProductionYear'
         },
@@ -44,7 +44,7 @@
             sortBy: 'SortName,ProductionYear'
         },
         'music': {
-            includeItemTypes: 'Music',
+            includeItemTypes: 'MusicAlbum',
             context: 'music',
             sortBy: 'SortName,ProductionYear'
         },
@@ -62,11 +62,44 @@
         mixed: 'mixed'
     };
     
+    // What jellyfin-web queries on tab 0 of each Modern library route. The other tabs
+    // (artists, studios, genres, ...) use other endpoints or layouts and are left alone.
+    // `view` is part of the native settings key, `otherViews` are valid landing screens.
+    const MODERN_VIEWS = {
+        movies: {
+            view: 'movies', itemTypes: 'Movie', recursive: true,
+            otherViews: ['suggestions', 'favorites', 'collections', 'genres', 'studios', 'playlists']
+        },
+        tv: {
+            view: 'series', itemTypes: 'Series', recursive: true,
+            otherViews: ['suggestions', 'upcoming', 'genres', 'studios', 'episodes', 'collections', 'playlists']
+        },
+        music: {
+            view: 'albums', itemTypes: 'MusicAlbum', recursive: true,
+            otherViews: ['suggestions', 'albumartists', 'artists', 'playlists', 'songs', 'genres', 'collections']
+        },
+        mixed: {
+            view: 'folders', itemTypes: 'Folder,Movie,Series', recursive: false,
+            otherViews: ['suggestions', 'mixed', 'collections', 'playlists']
+        }
+    };
+
+    // Primary is inferred from the native cards because its shape depends on the items.
+    const MODERN_IMAGE_FORMATS = { Thumb: 'thumb', Logo: 'logo', Disc: 'disc', Banner: 'banner' };
+
+    // Marks everything this script appends, so it can be told apart from native items.
+    const APPENDED_ATTR = 'data-kefin-infinite';
+    const APPENDED_SELECTOR = `[${APPENDED_ATTR}], [data-kefin-card="true"]`;
+
     let userId = null;
     const limit = 100;
     
-    let currentPage = null;
-    let currentTab = 0;
+    // Identity of the list the paging state below belongs to
+    let stateKey = null;
+    let stateLocation = null;
+    let stateContainer = null;
+    let stateGeneration = 0; // Changes with every reset, so late responses can be recognized
+    let hasAppended = false;
     let startIndex = 0;
     let loading = false;
     let hasMore = true;
@@ -128,7 +161,8 @@
             
             // Remove from DOM after animation
             setTimeout(() => {
-                if (loadingIndicator.parentNode) {
+                // A new load may have shown it again in the meantime
+                if (loadingIndicator.parentNode && !loadingIndicator.classList.contains('show')) {
                     loadingIndicator.parentNode.removeChild(loadingIndicator);
                 }
             }, 300);
@@ -137,17 +171,49 @@
         }
     }
 
-    const COUNT_GROUPED_NUMBER = String.raw`\d{1,3}(?:[,\s\u00A0\u202F]\d{3})*|\d+`;
-    const COUNT_RANGE_PATTERN = new RegExp(
-        `^(${COUNT_GROUPED_NUMBER})\\s*-\\s*(${COUNT_GROUPED_NUMBER})\\s+of\\s+(${COUNT_GROUPED_NUMBER})\\s*$`
-    );
+    // "1-100 of 1,234", "1-100 von 1.234", "1,234 的 1-100", ...: wording and order depend on
+    // the display language, so only the three numbers are used. A plain space separates
+    // words in some translations and is only accepted as a thousands separator if needed.
+    const COUNT_NUMBER_PATTERNS = [
+        /\p{Nd}+(?:[.,'\u2019\u066C\u00A0\u202F]\p{Nd}{2,3})*/gu,
+        /\p{Nd}+(?:[.,'\u2019\u066C\s]\p{Nd}{2,3})*/gu
+    ];
+
+    function parseLocalizedCount(text) {
+        // Zero of the Arabic, Persian, Devanagari, Bengali and Thai digits
+        const digits = Array.from(text).filter((char) => /\p{Nd}/u.test(char)).map((char) => {
+            const code = char.codePointAt(0);
+            if (code < 128) return code - 48;
+            const latin = [0x660, 0x6F0, 0x966, 0x9E6, 0xE50].find((zero) => code >= zero && code < zero + 10);
+            return latin === undefined ? NaN : code - latin;
+        });
+        return Number(digits.join(''));
+    }
+
+    // Returns the three numbers of a range label ordered as first, last, total, or null.
+    function parseCountRange(text) {
+        for (const pattern of COUNT_NUMBER_PATTERNS) {
+            const numbers = Array.from(String(text || '').matchAll(pattern), (match) => ({
+                index: match.index,
+                length: match[0].length,
+                value: parseLocalizedCount(match[0])
+            }));
+            if (numbers.length === 3 && numbers.every((number) => Number.isFinite(number.value))) {
+                return numbers.sort((a, b) => a.value - b.value);
+            }
+        }
+        return null;
+    }
 
     function formatItemCount(value) {
         if (value == null || value === '?') return value == null ? '' : '?';
-        const digits = String(value).replace(/[,\s\u00A0\u202F]/g, '');
-        const count = Number(digits);
+        const count = Number(value);
         if (!Number.isFinite(count)) return String(value);
-        return count.toLocaleString();
+        try {
+            return count.toLocaleString(document.documentElement.lang || undefined);
+        } catch {
+            return count.toLocaleString();
+        }
     }
     const MODERN_PAGING_PAGES = ['tv', 'movies', 'music', 'mixed'];
     let pagingObserver = null;
@@ -181,18 +247,19 @@
 
     function pageControlHideCss() {
         if (!getInfiniteScrollOptions().hidePageControls) return '';
-        const modernButtons = MODERN_PAGING_PAGES
-            .map((page) => [
-                `html[data-active-page="${page}"] header.MuiAppBar-root .MuiToolbar-root button[title="Previous"]`,
-                `html[data-active-page="${page}"] header.MuiAppBar-root .MuiToolbar-root button[title="Next"]`
-            ].join(',\n'))
-            .join(',\n');
+        // Without a tab in the URL another view can be the landing screen. Nothing is appended
+        // there, so its page buttons are still needed.
+        const modernButtons = isModernLibraryUi() && getCurrentPage() && !isModernDefaultView(getCurrentPage())
+            ? []
+            : MODERN_PAGING_PAGES.flatMap((page) => ['NavigateBeforeIcon', 'NavigateNextIcon'].map((icon) =>
+                `html[data-active-page="${page}"] header.MuiAppBar-root .MuiToolbar-root button:has(> [data-testid="${icon}"])`));
+        // Separate rules: a browser without :has() would drop the whole selector list.
         return `
             .libraryPage:not(.hide) .paging .listPaging .btnPreviousPage,
-            .libraryPage:not(.hide) .paging .listPaging .btnNextPage,
-            ${modernButtons} {
+            .libraryPage:not(.hide) .paging .listPaging .btnNextPage {
                 display: none !important;
             }
+            ${modernButtons.length ? `${modernButtons.join(',\n')} { display: none !important; }` : ''}
         `;
     }
 
@@ -211,7 +278,7 @@
             document.head.appendChild(style);
         }
 
-        style.textContent = `
+        const css = `
             ${pageControlHideCss()}
 
             /* Infinite scroll loading indicator */
@@ -249,6 +316,7 @@
                 100% { transform: rotate(360deg); }
             }
         `;
+        if (style.textContent !== css) style.textContent = css;
         
         LOG('Added CSS to hide paging controls for infinite scroll');
     }
@@ -268,7 +336,7 @@
         if (!el) return false;
         if (el.matches('.listPaging > span')) return true;
         if (!el.classList.contains('MuiChip-label')) return false;
-        return COUNT_RANGE_PATTERN.test(String(el.textContent || '').trim())
+        return parseCountRange(el.textContent) !== null
             || el.dataset.kefinTotalCount === 'true';
     }
 
@@ -284,12 +352,19 @@
     }
 
     function totalFromLabel(el) {
-        const match = String(el?.textContent || '').trim().match(COUNT_RANGE_PATTERN);
-        if (match) return match[3];
-        if (el?.dataset?.kefinTotalCount === 'true' && totalRecordCount != null) {
-            return String(totalRecordCount);
-        }
-        return null;
+        return parseCountRange(el?.textContent)?.[2].value ?? null;
+    }
+
+    // Put new numbers into the native text so its wording and order stay translated.
+    function formatCountRange(text, shownCount, total) {
+        const range = parseCountRange(text);
+        const values = ['1', formatItemCount(shownCount), formatItemCount(total)];
+        if (!range) return `${values[0]}-${values[1]} of ${values[2]}`;
+        return range
+            .map((number, i) => ({ ...number, next: values[i] }))
+            .sort((a, b) => b.index - a.index)
+            .reduce((result, number) => result.slice(0, number.index) + number.next
+                + result.slice(number.index + number.length), String(text));
     }
 
     function renderCountLabel(el, shownCount, total) {
@@ -304,7 +379,7 @@
         }
         if (shownCount == null || total == null) return;
         delete el.dataset.kefinTotalCount;
-        el.textContent = `1-${formatItemCount(shownCount)} of ${formatItemCount(total)}`;
+        el.textContent = formatCountRange(el.textContent, shownCount, total);
     }
 
     function applyTotalCountLabels() {
@@ -476,12 +551,89 @@
         return window.KefinTweaksUtils?.isModernUI?.() === true;
     }
 
+    // Tab 0 is shown when the URL says so, or when it names no tab and the user has not
+    // picked another landing screen for this library (jellyfin-web getDefaultViewIndex).
+    function isModernDefaultView(page) {
+        if (!MODERN_VIEWS[page] || getCurrentTab() !== 0) return false;
+        if (/[?&]tab=/.test(window.location.hash)) return true;
+        if (typeof ApiClient === 'undefined') return true; // Asked again once the list exists
+        const landing = localStorage.getItem(`${ApiClient.getCurrentUserId()}-landing-${getParentId()}`);
+        return !MODERN_VIEWS[page].otherViews.includes(landing);
+    }
+
+    function getModernSettingsKey(page) {
+        return `${MODERN_VIEWS[page].view} - ${getParentId()}`;
+    }
+
+    // Library view settings of the Modern layout. The key only exists after a first change.
+    function getModernViewSettings(page) {
+        try {
+            const stored = JSON.parse(localStorage.getItem(getModernSettingsKey(page)));
+            if (stored && typeof stored === 'object') return stored;
+        } catch (error) {
+            WARN('Ignoring unreadable library view settings:', error);
+        }
+        return {
+            ShowTitle: true,
+            ShowYear: true,
+            ImageType: 'Primary',
+            CardLayout: false,
+            SortBy: ['SortName'],
+            SortOrder: 'Ascending',
+            StartIndex: 0
+        };
+    }
+
+    // Same query as jellyfin-web useGetItemsViewByType. The server splits names at | because
+    // they can contain commas, and splits everything else at commas.
+    function buildModernQuery(page, settings) {
+        const view = MODERN_VIEWS[page];
+        const filters = settings.Filters || {};
+        const list = (value, separator = ',') => (Array.isArray(value) && value.length ? value.join(separator) : undefined);
+        const has = (group, name) => (Array.isArray(filters[group]) && filters[group].includes(name) ? true : undefined);
+        const imageType = settings.ImageType || 'Primary';
+        const query = {
+            UserId: ApiClient.getCurrentUserId(),
+            ParentId: getParentId(),
+            IncludeItemTypes: view.itemTypes,
+            Recursive: view.recursive,
+            SortBy: list(settings.SortBy) || 'SortName',
+            SortOrder: settings.SortOrder || 'Ascending',
+            Fields: 'PrimaryImageAspectRatio,MediaSourceCount',
+            ImageTypeLimit: 1,
+            EnableImageTypes: Array.from(new Set([imageType, 'Primary', 'Backdrop', 'Thumb'])).join(','),
+            Limit: limit,
+            HasSubtitles: has('Features', 'HasSubtitles'),
+            HasTrailer: has('Features', 'HasTrailer'),
+            HasSpecialFeature: has('Features', 'HasSpecialFeature'),
+            HasThemeSong: has('Features', 'HasThemeSong'),
+            HasThemeVideo: has('Features', 'HasThemeVideo'),
+            // IsMissing and IsUnaired only apply to the native Episodes tab.
+            ParentIndexNumber: has('EpisodeFilter', 'ParentIndexNumber') ? 0 : undefined,
+            IsHd: has('VideoBasicFilter', 'IsSD') ? false : has('VideoBasicFilter', 'IsHD'),
+            Is4K: has('VideoBasicFilter', 'Is4K'),
+            Is3D: has('VideoBasicFilter', 'Is3D'),
+            SeriesStatus: list(filters.SeriesStatus),
+            VideoTypes: list(filters.VideoTypes),
+            Filters: list(filters.Status),
+            Genres: list(filters.Genres, '|'),
+            OfficialRatings: list(filters.OfficialRatings, '|'),
+            Tags: list(filters.Tags, '|'),
+            Years: list(filters.Years),
+            StudioIds: list(filters.StudioIds),
+            AudioLanguages: list(filters.AudioLanguages),
+            SubtitleLanguages: list(filters.SubtitleLanguages)
+        };
+        Object.keys(query).forEach((key) => query[key] === undefined && delete query[key]);
+        return query;
+    }
+
     function getLibraryViewRoot() {
         const page = getCurrentPage();
         if (!page) return null;
 
         if (isModernLibraryUi()) {
-            if (getCurrentTab() !== 0) return null;
+            if (!isModernDefaultView(page)) return null;
             const pageId = MODERN_LIBRARY_PAGE_IDS[page];
             if (!pageId) return null;
             return document.getElementById(pageId);
@@ -600,7 +752,9 @@
         delete apiParams.NameStartsWith;
         delete apiParams.NameStartsWithOrGreater;
         delete apiParams.NameLessThan;
-        if (query.nameStartsWith) apiParams.NameStartsWith = query.nameStartsWith;
+        // jellyfin-web maps # to everything sorted before A. No name starts with "#".
+        if (query.nameStartsWith === '#') apiParams.NameLessThan = 'A';
+        else if (query.nameStartsWith) apiParams.NameStartsWith = query.nameStartsWith;
         if (query.nameStartsWithOrGreater) apiParams.NameStartsWithOrGreater = query.nameStartsWithOrGreater;
         if (query.nameLessThan) apiParams.NameLessThan = query.nameLessThan;
         apiParams.StartIndex = query.startIndex;
@@ -611,6 +765,8 @@
         if (!container) return 0;
         const listHost = listRowHost(container);
         if (listHost) return listHost.querySelectorAll(':scope > .listItem').length;
+        // The Modern container can also hold the "no items" message.
+        if (isModernLibraryUi()) return container.querySelectorAll(':scope > .card').length;
         return container.children.length;
     }
 
@@ -619,10 +775,13 @@
         const container = getContainer();
         if (!container) return 0;
 
-        const existingItemsCount = renderedItemCount(container);
-        LOG('Current start index based on existing items:', existingItemsCount);
+        // A native Modern page N stays in the settings, so the list on screen starts there.
+        const page = getCurrentPage();
+        const firstIndex = isModernLibraryUi() ? Number(getModernViewSettings(page).StartIndex) || 0 : 0;
+        const nextIndex = firstIndex + renderedItemCount(container);
+        LOG('Current start index based on existing items:', nextIndex);
 
-        return existingItemsCount;
+        return nextIndex;
     }
 
     // Update pagination display to show current range
@@ -708,6 +867,7 @@
     async function loadMore() {
         LOG('LoadMore called:', { loading, hasMore, isRequestInProgress, isScrollTriggered });
         
+        syncViewState();
         if (loading || !hasMore || isRequestInProgress) {
             LOG('LoadMore blocked:', { loading, hasMore, isRequestInProgress });
             return;
@@ -718,173 +878,134 @@
             LOG('LoadMore blocked: no eligible items container');
             return;
         }
-        if (container.children.length === 0) {
+        if (renderedItemCount(container) === 0) {
             LOG('LoadMore blocked: No items in container yet (page still loading)');
             return;
         }
         
         LOG('Starting loadMore request...');
+        // A reset hands the flags to the next list, so a load may only touch them while its
+        // own generation is current.
+        const generation = stateGeneration;
+        const isStale = () => {
+            syncViewState();
+            return generation !== stateGeneration;
+        };
+        let isRetryScheduled = false;
         loading = true;
         isRequestInProgress = true;
         
         // Show loading indicator
         showLoadingIndicator();
 
-        // Wait for ApiClient to be ready
-        if (!userId) {
-            LOG('Waiting for ApiClient before loading...');
-            await waitForApiClient();
-        }
-        
-        // Wait for cardBuilder to be ready
-        await waitForCardBuilder();
-
-        const page = getCurrentPage();
-        const tab = getCurrentTab();
-        
-        if (!page) {
-            WARN("No supported page detected");
-            loading = false;
-            isRequestInProgress = false;
-            hideLoadingIndicator();
-            return;
-        }
-
-        const parentId = getParentId();
-        if (!parentId) {
-            WARN("No topParentId found in URL");
-            loading = false;
-            isRequestInProgress = false;
-            hideLoadingIndicator();
-            return;
-        }
-
-        const mediaConfig = MEDIA_CONFIGS[page];
-        if (!mediaConfig) {
-            WARN("No media configuration found for page:", page);
-            loading = false;
-            isRequestInProgress = false;
-            hideLoadingIndicator();
-            return;
-        }
-
-        // Double-check ApiClient is available
-        if (typeof ApiClient === 'undefined') {
-            ERR('ApiClient is not available');
-            loading = false;
-            isRequestInProgress = false;
-            hideLoadingIndicator();
-            return;
-        }
-
-        // Get current start index based on existing items
-        startIndex = getCurrentStartIndex();
-        
-        // Get current sort settings from localStorage
-        const sortSettings = getCurrentSortSettings();
-        let apiParams = {
-            SortBy: mediaConfig.sortBy, // fallback
-            SortOrder: "Ascending", // fallback
-            Recursive: true,
-            Fields: "PrimaryImageAspectRatio,MediaSourceCount",
-            ImageTypeLimit: 1,
-            EnableImageTypes: "Primary,Backdrop,Banner,Thumb",
-            ParentId: parentId,
-            StartIndex: startIndex,
-            Limit: limit
-        };
-        if (mediaConfig.includeItemTypes) {
-            apiParams.IncludeItemTypes = mediaConfig.includeItemTypes;
-        }
-
-        // Apply detected sort settings if available
-        if (sortSettings) {
-            LOG('Using detected sort settings:', sortSettings);
-            apiParams.SortBy = sortSettings.sortBy;
-            apiParams.SortOrder = sortSettings.sortOrder;
-            
-            // Add filter parameters if they exist
-            if (sortSettings.filters) {
-                apiParams.Filters = sortSettings.filters;
-            }
-            if (sortSettings.years) {
-                apiParams.Years = sortSettings.years;
-            }
-            if (sortSettings.genres) {
-                apiParams.Genres = sortSettings.genres;
-            }
-            if (sortSettings.tags) {
-                apiParams.Tags = sortSettings.tags;
-            }
-        } else {
-            LOG('Using fallback sort settings');
-        }
-
-        // Widen the selected letter across the rest of a SortName list.
-        const alphaPicker = getCurrentAlphaPicker();
-        const nameStartsWith = alphaPicker.value
-            || (!alphaPicker.sawPicker && sortSettings?.nameStartsWith)
-            || '';
-        let alphaQuery = resolveAlphaQuery(nameStartsWith, apiParams.SortBy, apiParams.SortOrder, startIndex);
-        applyAlphaQuery(apiParams, alphaQuery);
-        LOG('Alpha query:', alphaQuery);
-
         try {
+            // Wait for ApiClient to be ready
+            if (!userId) {
+                LOG('Waiting for ApiClient before loading...');
+                await waitForApiClient();
+            }
+            
+            // Wait for cardBuilder to be ready
+            await waitForCardBuilder();
+            if (isStale()) return;
+
+            const page = getCurrentPage();
+            const tab = getCurrentTab();
+            const parentId = getParentId();
+            if (!parentId) {
+                WARN("No topParentId found in URL");
+                return;
+            }
+
+            const mediaConfig = MEDIA_CONFIGS[page];
+            if (!mediaConfig) {
+                WARN("No media configuration found for page:", page);
+                return;
+            }
+
+            // Get current start index based on existing items
+            startIndex = getCurrentStartIndex();
+
+            const modernSettings = isModernLibraryUi() ? getModernViewSettings(page) : null;
+            let apiParams;
+            let nameStartsWith;
+            if (modernSettings) {
+                apiParams = buildModernQuery(page, modernSettings);
+                // The letter still applies when the native picker is not rendered.
+                nameStartsWith = modernSettings.Alphabet || '';
+            } else {
+                // Get current sort settings from localStorage
+                const sortSettings = getCurrentSortSettings();
+                apiParams = {
+                    SortBy: mediaConfig.sortBy, // fallback
+                    SortOrder: "Ascending", // fallback
+                    Recursive: true,
+                    Fields: "PrimaryImageAspectRatio,MediaSourceCount",
+                    ImageTypeLimit: 1,
+                    EnableImageTypes: "Primary,Backdrop,Banner,Thumb",
+                    ParentId: parentId,
+                    StartIndex: startIndex,
+                    Limit: limit
+                };
+                if (mediaConfig.includeItemTypes) {
+                    apiParams.IncludeItemTypes = mediaConfig.includeItemTypes;
+                }
+
+                // Apply detected sort settings if available
+                if (sortSettings) {
+                    LOG('Using detected sort settings:', sortSettings);
+                    apiParams.SortBy = sortSettings.sortBy;
+                    apiParams.SortOrder = sortSettings.sortOrder;
+                    
+                    // Add filter parameters if they exist
+                    if (sortSettings.filters) {
+                        apiParams.Filters = sortSettings.filters;
+                    }
+                    if (sortSettings.years) {
+                        apiParams.Years = sortSettings.years;
+                    }
+                    if (sortSettings.genres) {
+                        apiParams.Genres = sortSettings.genres;
+                    }
+                    if (sortSettings.tags) {
+                        apiParams.Tags = sortSettings.tags;
+                    }
+                } else {
+                    LOG('Using fallback sort settings');
+                }
+
+                const alphaPicker = getCurrentAlphaPicker();
+                nameStartsWith = alphaPicker.value
+                    || (!alphaPicker.sawPicker && sortSettings?.nameStartsWith)
+                    || '';
+            }
+
+            // Widen the selected letter across the rest of a SortName list.
+            let alphaQuery = resolveAlphaQuery(nameStartsWith, apiParams.SortBy, apiParams.SortOrder, startIndex);
+            applyAlphaQuery(apiParams, alphaQuery);
+            LOG('Alpha query:', alphaQuery);
+
+            // The user route is a compatibility alias that ignores newer filters (languages).
+            const path = modernSettings ? 'Items' : "Users/" + ApiClient.getCurrentUserId() + "/Items";
+            let displayedCount = startIndex;
             let fetchAnotherRange = true;
             while (fetchAnotherRange) {
                 fetchAnotherRange = false;
-                const url = ApiClient.getUrl("Users/" + ApiClient.getCurrentUserId() + "/Items", apiParams);
+                const url = ApiClient.getUrl(path, apiParams);
                 LOG('Loading more items:', { page, tab, startIndex: alphaQuery.startIndex, limit, url, mode: alphaQuery.mode });
 
                 const result = await ApiClient.getJSON(url);
+                // The native view may also have replaced its items without a settings change.
+                if (isStale() || getCurrentStartIndex() !== displayedCount) {
+                    LOG('Discarding a response for a list that is no longer shown');
+                    return;
+                }
                 const items = result.Items || [];
                 const queryOffset = alphaQuery.startIndex + items.length;
 
                 if (items.length > 0) {
-                    const container = getContainer();
-                    if (container) {
-                        if (typeof window.cardBuilder === 'undefined' || !window.cardBuilder.buildCard) {
-                            ERR('cardBuilder not available or buildCard method missing');
-                            loading = false;
-                            isRequestInProgress = false;
-                            hideLoadingIndicator();
-                            return;
-                        }
-
-                        LOG('Building cards:', {
-                            itemCount: items.length,
-                            context: mediaConfig.context,
-                            container: container
-                        });
-
-                        const listHost = listRowHost(container);
-                        if (listHost && typeof window.cardBuilder.createListItemCard === 'function') {
-                            const indexBase = listHost.querySelectorAll(':scope > .listItem').length;
-                            LOG('Appending list rows:', { itemCount: items.length, indexBase: indexBase });
-                            items.forEach((item, index) => {
-                                const row = window.cardBuilder.createListItemCard(item);
-                                row.setAttribute('data-index', indexBase + index);
-                                listHost.appendChild(row);
-                            });
-                        } else {
-                            const cardFormat = inferCardFormatFromContainer(container);
-                            const cardDisplay = inferCardDisplayFromContainer(container);
-                            const indexBase = container.children.length;
-                            LOG('Inferred card format from container:', cardFormat, cardDisplay);
-                            items.forEach((item, index) => {
-                                const card = cardDisplay
-                                    ? window.cardBuilder.buildCard(item, false, cardFormat, null, false, null, cardDisplay)
-                                    : window.cardBuilder.buildCard(item, false, cardFormat);
-                                card.setAttribute('data-index', indexBase + index);
-                                container.appendChild(card);
-                            });
-                        }
-                        if (typeof window.cardBuilder.registerLazyImagesIn === 'function') {
-                            window.cardBuilder.registerLazyImagesIn(container);
-                        }
-
-                        LOG('Cards built successfully');
-                    }
+                    appendItems(container, items, modernSettings);
+                    displayedCount = getCurrentStartIndex();
                 }
 
                 // # is its own bucket. Once it is exhausted, continue at A in this same load.
@@ -944,28 +1065,67 @@
             retryCount = 0;
             
         } catch (err) {
+            if (generation !== stateGeneration) return;
             ERR("Infinite scroll load error", err);
             
             // Retry logic
             if (retryCount < RETRY_ATTEMPTS) {
                 retryCount++;
                 WARN(`Retrying loadMore (attempt ${retryCount}/${RETRY_ATTEMPTS})`);
+                // Stay locked until then, or scrolling would start a second load
+                isRetryScheduled = true;
                 setTimeout(() => {
+                    if (generation !== stateGeneration) return;
                     loading = false;
                     isRequestInProgress = false;
+                    hideLoadingIndicator();
                     loadMore();
                 }, RETRY_DELAY * retryCount);
-                return;
             } else {
                 ERR("Max retry attempts reached, giving up");
                 hasMore = false;
             }
         } finally {
-            loading = false;
-            isRequestInProgress = false;
-            
-            // Hide loading indicator
-            hideLoadingIndicator();
+            if (generation === stateGeneration && !isRetryScheduled) {
+                loading = false;
+                isRequestInProgress = false;
+                
+                // Hide loading indicator
+                hideLoadingIndicator();
+            }
+        }
+    }
+
+    function appendItems(container, items, modernSettings) {
+        const cardBuilder = window.cardBuilder;
+        const listHost = listRowHost(container);
+        const asList = listHost && typeof cardBuilder.createListItemCard === 'function';
+        const host = asList ? listHost : container;
+        const indexBase = asList ? listHost.querySelectorAll(':scope > .listItem').length : container.children.length;
+
+        let build;
+        if (asList) {
+            build = (item) => cardBuilder.createListItemCard(item);
+        } else {
+            const cardFormat = MODERN_IMAGE_FORMATS[modernSettings?.ImageType] || inferCardFormatFromContainer(container);
+            const cardDisplay = inferCardDisplayFromContainer(container);
+            LOG('Inferred card format from container:', cardFormat, cardDisplay);
+            build = (item) => (cardDisplay
+                ? cardBuilder.buildCard(item, false, cardFormat, null, false, null, cardDisplay)
+                : cardBuilder.buildCard(item, false, cardFormat));
+        }
+
+        LOG('Appending items:', { itemCount: items.length, indexBase, asList });
+        items.forEach((item, index) => {
+            const element = build(item);
+            element.setAttribute('data-index', indexBase + index);
+            element.setAttribute(APPENDED_ATTR, 'true');
+            host.appendChild(element);
+        });
+        hasAppended = true;
+
+        if (typeof cardBuilder.registerLazyImagesIn === 'function') {
+            cardBuilder.registerLazyImagesIn(container);
         }
     }
 
@@ -975,6 +1135,8 @@
         
         // Add throttled scroll listener
         window.addEventListener("scroll", handleScroll);
+        // usehooks-ts sends this whenever jellyfin-web changes the library view settings
+        window.addEventListener('local-storage', syncViewState);
         LOG('Scroll watcher setup complete');
     }
     
@@ -990,6 +1152,9 @@
     }
     
     function checkScrollPosition() {
+        // A new list may be on screen, for which the flags below are outdated
+        syncViewState();
+
         // Don't trigger if already loading, no more items, or request in progress
         if (loading || !hasMore || isScrollTriggered || isRequestInProgress) {
             return;
@@ -1019,9 +1184,11 @@
         if (distanceFromBottom <= triggerThreshold) {
             isScrollTriggered = true;
             LOG('Triggering loadMore from scroll (one viewport height from bottom)');
+            const generation = stateGeneration;
             loadMore().finally(() => {
                 // Reset trigger flag after load completes
                 setTimeout(() => {
+                    if (generation !== stateGeneration) return;
                     isScrollTriggered = false;
                     LOG('Scroll trigger flag reset');
                 }, 1000); // Wait 1 second before allowing next trigger
@@ -1029,14 +1196,37 @@
         }
     }
 
-    // Reset state when navigating to a new library or tab
-    function reset() {
+    // Everything that decides which items the current view lists
+    function getViewSettingsSignature(page) {
+        if (isModernLibraryUi()) return localStorage.getItem(getModernSettingsKey(page));
+        return JSON.stringify([getCurrentSortSettings(), getCurrentAlphaPicker().value]);
+    }
+
+    // Start over when the library, tab, view settings or the list element changed. Cheap and
+    // idempotent, because navigation hooks run several times for one navigation.
+    function syncViewState() {
         const page = getCurrentPage();
-        const tab = getCurrentTab();
-        
-        LOG('Resetting infinite scroll state:', { page, tab });
-        
+        const container = page ? getContainer() : null;
+        const location = [isModernLibraryUi(), page, getCurrentTab(), getParentId()].join('|');
+        const key = `${location}|${container ? getViewSettingsSignature(page) : ''}`;
+        // The legacy layout keeps the element and replaces its content.
+        const wasRerendered = hasAppended && container && !container.querySelector(APPENDED_SELECTOR);
+        if (key === stateKey && container === stateContainer && !wasRerendered) return;
+
+        // React does not know the appended items. With cached data it reuses the container and
+        // would leave them between the items of the new sort order or filter.
+        if (container && container === stateContainer && location === stateLocation && isModernLibraryUi()) {
+            container.querySelectorAll(APPENDED_SELECTOR).forEach((element) => element.remove());
+        }
+
+        LOG('Resetting infinite scroll state:', key);
+        stateKey = key;
+        stateLocation = location;
+        stateContainer = container;
+        stateGeneration++;
+        if (loading) hideLoadingIndicator();
         // startIndex will be calculated dynamically based on existing items
+        hasAppended = false;
         hasMore = true;
         totalRecordCount = null;
         alphaRangeKey = '';
@@ -1045,28 +1235,10 @@
         retryCount = 0;
         isScrollTriggered = false;
         isRequestInProgress = false;
-        
-        // Scroll state restoration removed - not needed
-        
-        // Clear container if switching pages/tabs
-        if (currentPage !== page || currentTab !== tab) {
-            const container = getContainer();
-            if (container) {
-                //container.innerHTML = '';
-                LOG('[REMOVED] Cleared container for new page/tab');
-            }
-            hasInitialized = false; // Reset initialization flag for new page/tab
-            isInitializing = false; // Reset initializing flag for new page/tab
-        }
-        
-        currentPage = page;
-        currentTab = tab;
     }
 
-    // Check if we should initialize infinite scroll
-    function shouldInitialize() {
-        if (hasInitialized) return false;
-
+    // Check if the current view supports infinite scroll and its list is present
+    function isViewReady() {
         const page = getCurrentPage();
         const container = getContainer();
         
@@ -1112,8 +1284,7 @@
             // Wait for cardBuilder to be ready
             await waitForCardBuilder();
             
-            reset();
-            //loadMore(); // load first page
+            syncViewState();
             setupScrollWatcher();
             syncPagingPresentation();
         } finally {
@@ -1124,7 +1295,12 @@
     // Scroll state loading removed - not needed
 
     function tryInitializeFromView() {
-        if (shouldInitialize()) {
+        if (isViewReady()) {
+            if (hasInitialized) {
+                syncViewState();
+                syncPagingPresentation();
+                return true;
+            }
             initialize().catch(err => ERR('Initialization failed:', err));
             return true;
         }
@@ -1167,6 +1343,7 @@
     // Cleanup function
     function cleanup() {
         window.removeEventListener("scroll", handleScroll);
+        window.removeEventListener('local-storage', syncViewState);
         disconnectPagingObserver();
         if (scrollTimeout) {
             clearTimeout(scrollTimeout);
