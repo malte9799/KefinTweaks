@@ -8334,6 +8334,8 @@
 
     function getCurrentPosition(scroller) {
         if (!scroller) return 0;
+        // Native (scrollX) scrollers move with scrollLeft, not the slidee transform
+        if (scroller.classList.contains('scrollX')) return scroller.scrollLeft || 0;
         const metrics = getScrollerMetrics(scroller);
         if (metrics && Number.isFinite(metrics.scrollX)) return metrics.scrollX;
         return 0;
@@ -8600,6 +8602,10 @@
 
         function setPosition(newPosition, options) {
             const opts = options || {};
+            if (scroller.classList.contains('scrollX')) {
+                setScrollerPosition(scroller, newPosition, !!opts.animate);
+                return getScrollerPosition(scroller);
+            }
             const slidee = getScrollSlidee(scroller);
             const clampedPosition = setSlideePosition(scroller, newPosition, {
                 animate: !!opts.animate,
@@ -8957,6 +8963,19 @@
                 },
                 { passive: false },
             );
+        }
+
+        if (scroller.classList.contains('scrollX')) {
+            // Native scrollers move by swipe and smooth scrollTo, so refresh the arrows as they scroll
+            let scrollRafId = null;
+            scroller.addEventListener('scroll', () => {
+                if (scrollRafId != null) return;
+                scrollRafId = requestAnimationFrame(() => {
+                    scrollRafId = null;
+                    const section = scroller.closest('.emby-scroller-container');
+                    if (section) applyScrollButtonState(section);
+                });
+            }, { passive: true });
         }
 
         return scrollButtons;
